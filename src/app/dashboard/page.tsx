@@ -888,7 +888,7 @@ export default function TenantDashboardPage() {
                               Penjualan hari ini
                             </label>
                             <div className="relative">
-                              <span className="absolute left-4 top-1/2 -translate-y-1/2 font-extrabold text-[#66746E]">
+                              <span className="pointer-events-none select-none absolute left-4 top-1/2 -translate-y-1/2 font-extrabold text-[#66746E]">
                                 Rp
                               </span>
                               <input

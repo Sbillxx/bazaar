@@ -84,29 +84,31 @@ body {
 }
 
 /* Fresh Form Controls */
-.fresh-field {
-  width: 100%;
-  min-height: 46px;
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  background: #FAFBFA;
-  color: var(--ink);
-  padding: 0 14px;
-  font-size: 0.875rem;
-  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
-}
+@layer components {
+  .fresh-field {
+    width: 100%;
+    min-height: 46px;
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: #FAFBFA;
+    color: var(--ink);
+    padding: 0 14px;
+    font-size: 0.875rem;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
 
-.fresh-field:focus {
-  outline: 0;
-  border-color: var(--em);
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
-  background: #ffffff;
-}
+  .fresh-field:focus {
+    outline: 0;
+    border-color: var(--em);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    background: #ffffff;
+  }
 
-.fresh-field:disabled {
-  background: #F1F4F1;
-  color: var(--muted);
-  cursor: not-allowed;
+  .fresh-field:disabled {
+    background: #F1F4F1;
+    color: var(--muted);
+    cursor: not-allowed;
+  }
 }
 
 /* Fresh Pills */
