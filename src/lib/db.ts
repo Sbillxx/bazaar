@@ -1,6 +1,8 @@
 import mysql, { Pool } from 'mysql2/promise';
 import fs from 'fs';
 import path from 'path';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 let poolInstance: Pool | null = null;
 
@@ -148,6 +150,32 @@ export async function getDb(): Promise<Pool> {
       await pool.query(
         `INSERT INTO events (id, name, startDate, endDate, daysCount, isActive, createdAt)
          VALUES ('qini-164', 'Qini Nasional ke-164', '', '', 4, 1, ?)`,
+        [new Date()]
+      );
+    }
+
+    // Ensure at least one default ADMIN account exists on fresh databases (e.g. TiDB)
+    const [existingAdmins]: any = await pool.query(
+      `SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1`
+    );
+    if (!existingAdmins || existingAdmins.length === 0) {
+      const adminHash = await bcrypt.hash('admin123', 10);
+      const now = new Date();
+      await pool.query(
+        `INSERT INTO users (id, username, email, password, name, standName, phone, origin, role, isTempPassword, createdAt, updatedAt)
+         VALUES (?, 'admin', 'admin@bazaar.com', ?, 'Panitia Agnia Care', 'Panitia Bazar Qini', '081312638904', 'Agnia Care Idrisiyyah', 'ADMIN', 0, ?, ?)`,
+        [crypto.randomUUID(), adminHash, now, now]
+      );
+    }
+
+    // Ensure default layout row exists
+    const [existingLayout]: any = await pool.query(
+      `SELECT id FROM event_layouts WHERE id = 'default' LIMIT 1`
+    );
+    if (!existingLayout || existingLayout.length === 0) {
+      await pool.query(
+        `INSERT INTO event_layouts (id, imageUrl, imgWidth, imgHeight, updatedAt)
+         VALUES ('default', '', 1200, 800, ?)`,
         [new Date()]
       );
     }
