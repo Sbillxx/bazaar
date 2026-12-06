@@ -1,26 +1,239 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --fs: 16px;
+  --bg: #F4F6F3;
+  --card: #FFFFFF;
+  --ink: #0E1F1A;
+  --muted: #66746E;
+  --line: #E3E8E4;
+  --em: #10B981;
+  --em-d: #0B8F63;
+  --deep: #0B2B24;
+  --deep2: #134B3E;
+  --coral: #FF7A59;
+  --coral-soft: #FFEDE7;
+  --coral-ink: #A63A1B;
+  --sky-soft: #E3F1FF;
+  --sky-ink: #14548F;
+  --mint-soft: #DDF6EA;
+  --mint-ink: #0A6B49;
+  --sand: #EFEDE6;
+  --r: 22px;
+  --shadow: 0 1px 2px rgba(14, 31, 26, 0.04), 0 8px 24px rgba(14, 31, 26, 0.06);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  font-size: var(--fs);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Fresh Surface & Cards */
+.fresh-card {
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  border: 1px solid rgba(14, 31, 26, 0.06);
+}
+
+.fresh-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  color: #ffffff;
+  background: linear-gradient(145deg, var(--deep) 0%, var(--deep2) 60%, #1B6B59 100%);
+  box-shadow: 0 16px 40px rgba(11, 43, 36, 0.24);
+}
+
+.fresh-hero::before {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  right: -80px;
+  top: -90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 122, 89, 0.52), transparent 65%);
+  pointer-events: none;
+}
+
+.fresh-hero::after {
+  content: "";
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  left: -70px;
+  bottom: -110px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.48), transparent 65%);
+  pointer-events: none;
+}
+
+.fresh-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Fresh Form Controls */
+.fresh-field {
+  width: 100%;
+  min-height: 46px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #FAFBFA;
+  color: var(--ink);
+  padding: 0 14px;
+  font-size: 0.875rem;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+.fresh-field:focus {
+  outline: 0;
+  border-color: var(--em);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  background: #ffffff;
+}
+
+.fresh-field:disabled {
+  background: #F1F4F1;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* Fresh Pills */
+.fresh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.fresh-pill-ok {
+  background: var(--mint-soft);
+  color: var(--mint-ink);
+}
+
+.fresh-pill-dp {
+  background: var(--sky-soft);
+  color: var(--sky-ink);
+}
+
+.fresh-pill-wait {
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.fresh-pill-pend {
+  background: #FFF1C2;
+  color: #7A5A00;
+}
+
+.fresh-pill-lock {
+  background: var(--sand);
+  color: #5b5a52;
+}
+
+/* Legacy glass-panel alias mapped cleanly to Fresh Card for seamless migration */
+.glass-panel {
+  background: var(--card);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  border: 1px solid rgba(14, 31, 26, 0.06);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(14, 31, 26, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(14, 31, 26, 0.25);
+}
+
+/* Animations */
+@keyframes freshIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-fresh-in {
+  animation: freshIn 0.3s ease;
+}
+
+@keyframes freshSheetUp {
+  from {
+    transform: translateY(50px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.animate-fresh-sheet {
+  animation: freshSheetUp 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes confettiFall {
+  to {
+    transform: translate(var(--dx, 0px), 108vh) rotate(720deg);
+  }
+}
+
+.fresh-confetti {
+  position: fixed;
+  top: -14px;
+  width: 10px;
+  height: 14px;
+  border-radius: 3px;
+  z-index: 120;
+  pointer-events: none;
+  animation: confettiFall linear forwards;
+}
+
+@keyframes pulseLive {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+  }
+}
+
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #EF4444;
+  animation: pulseLive 1.6s infinite;
 }
