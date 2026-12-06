@@ -49,7 +49,10 @@ function escapeHtml(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export async function buildCatalogMessage(includePendingOnly = false): Promise<string> {
+export async function buildCatalogMessage(
+  includePendingOnly = false,
+  forAnnouncement = false
+): Promise<string> {
   const activeEvent = await queryOne('SELECT id, name FROM events WHERE isActive = 1 LIMIT 1');
   const eventName = activeEvent?.name || 'Qini Nasional ke-164';
 
@@ -91,6 +94,14 @@ export async function buildCatalogMessage(includePendingOnly = false): Promise<s
   }
 
   if (rows.length === 0) {
+    if (forAnnouncement) {
+      return (
+        `Event: <b>${escapeHtml(eventName)}</b>\n` +
+        `Total Siap Cetak: <b>0 Stand</b>\n\n` +
+        `<b>UPDATE STAND :</b>\n` +
+        `Belum ada stand yang berstatus DP atau Lunas.`
+      );
+    }
     return (
       `✅ <b>STAND SIAP CETAK BANNER</b>\n` +
       `Event: <b>${escapeHtml(eventName)}</b>\n\n` +
@@ -102,6 +113,15 @@ export async function buildCatalogMessage(includePendingOnly = false): Promise<s
     const displayStand = escapeHtml(r.standName || r.ownerName);
     return `${idx + 1}. ✅ <b>[${escapeHtml(r.standCode)}]</b> ${displayStand} (${escapeHtml(r.ownerName)})`;
   });
+
+  if (forAnnouncement) {
+    return (
+      `Event: <b>${escapeHtml(eventName)}</b>\n` +
+      `Total Siap Cetak: <b>${rows.length} Stand</b>\n\n` +
+      `<b>UPDATE STAND :</b>\n` +
+      lines.join('\n')
+    );
+  }
 
   return (
     `✅ <b>STAND SIAP CETAK BANNER</b>\n` +
@@ -136,7 +156,7 @@ export async function notifyTelegramBookingChange(params: {
 
   const code = escapeHtml(params.standCode);
   const name = escapeHtml(params.standName || params.ownerName);
-  const catalog = await buildCatalogMessage(false);
+  const catalog = await buildCatalogMessage(false, true);
 
   if (params.action === 'cancelled') {
     await broadcastToWatchers(
@@ -173,7 +193,7 @@ export async function notifyTelegramStandNameChange(params: {
   if (!activeBookings || activeBookings.length === 0) return;
 
   const codes = activeBookings.map((b: any) => `[${escapeHtml(b.standCode)}]`).join(', ');
-  const catalog = await buildCatalogMessage(false);
+  const catalog = await buildCatalogMessage(false, true);
   await broadcastToWatchers(
     `⚠️ <b>UPDATE NAMA USAHA (${codes}):</b> <i>${escapeHtml(params.oldStandName || '-')}</i> → <b>${escapeHtml(params.newStandName)}</b>\n\n` +
       catalog
