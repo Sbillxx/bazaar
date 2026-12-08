@@ -889,37 +889,6 @@ export default function AdminEditorPage() {
                     />
                   </div>
 
-                  {newAssetType === 'tent' && (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewBoothCat('Standar 2x2');
-                          setNewBoothColor('#84cc16');
-                          setNewBoothPrice(2000000);
-                          setNewBoothWidth(34);
-                          setNewBoothHeight(34);
-                        }}
-                        className="min-h-[36px] rounded-xl border border-[#D9F99D] bg-[#F7FEE7] hover:bg-[#ECFCCB] text-[11px] font-bold text-[#3F6212] cursor-pointer"
-                      >
-                        🟩 2×2 Standar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewBoothCat('Divisi 3x3');
-                          setNewBoothColor('#2563eb');
-                          setNewBoothPrice(0);
-                          setNewBoothWidth(50);
-                          setNewBoothHeight(50);
-                        }}
-                        className="min-h-[36px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-bold text-[#1E40AF] cursor-pointer"
-                      >
-                        🟦 3×3 Divisi
-                      </button>
-                    </div>
-                  )}
-
                   <div>
                     <label className="block font-bold text-xs text-[#2A3B35] mb-1">Kategori</label>
                     <input
@@ -930,37 +899,6 @@ export default function AdminEditorPage() {
                       className="fresh-field"
                     />
                   </div>
-
-                  {newAssetType === 'tent' && (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewBoothCat('Standar 2x2');
-                          setNewBoothColor('#84cc16');
-                          setNewBoothPrice(2000000);
-                          setNewBoothWidth(34);
-                          setNewBoothHeight(34);
-                        }}
-                        className="min-h-[36px] rounded-xl border border-[#D9F99D] bg-[#F7FEE7] hover:bg-[#ECFCCB] text-[11px] font-bold text-[#3F6212] cursor-pointer"
-                      >
-                        🟩 2×2 Standar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewBoothCat('Divisi 3x3');
-                          setNewBoothColor('#2563eb');
-                          setNewBoothPrice(0);
-                          setNewBoothWidth(50);
-                          setNewBoothHeight(50);
-                        }}
-                        className="min-h-[36px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-bold text-[#1E40AF] cursor-pointer"
-                      >
-                        🟦 3×3 Divisi
-                      </button>
-                    </div>
-                  )}
 
                   <div>
                     <label className="block font-bold text-xs text-[#2A3B35] mb-1">
