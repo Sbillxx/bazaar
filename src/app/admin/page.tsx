@@ -91,6 +91,7 @@ export default function AdminEditorPage() {
 
   // Action loading states
   const [savingLayout, setSavingLayout] = useState(false);
+  const [applyingPreset, setApplyingPreset] = useState(false);
   const [creatingBooth, setCreatingBooth] = useState(false);
   const [updatingProperties, setUpdatingProperties] = useState(false);
   const [deletingBooth, setDeletingBooth] = useState(false);
@@ -366,6 +367,32 @@ export default function AdminEditorPage() {
     }
   };
 
+  const handleApplyQiniPreset = async () => {
+    if (!token || applyingPreset) return;
+    const confirmed = window.confirm(
+      'Terapkan Preset Denah Qini (25 Tenda Hijau 2x2 + 8 Tenda Biru 3x3 Divisi)?\nTenda dengan nomor yang sama (1-25, D1-D8) akan disesuaikan posisi & ukurannya tanpa menghapus data booking.'
+    );
+    if (!confirmed) return;
+
+    setApplyingPreset(true);
+    try {
+      const res = await fetch('/api/booths/apply-preset', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menerapkan preset denah');
+      toast.success(
+        `Preset Qini diterapkan (${data.createdCount} baru, ${data.updatedCount} diperbarui)`
+      );
+      await fetchBooths();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menerapkan preset denah');
+    } finally {
+      setApplyingPreset(false);
+    }
+  };
+
   const uploadBlueprintFile = async (file: File) => {
     if (uploadingImage) return;
 
@@ -585,7 +612,15 @@ export default function AdminEditorPage() {
                   Geser booth di kanvas, atur ukuran dan rotasi lewat panel properti.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={applyingPreset}
+                  onClick={handleApplyQiniPreset}
+                  className="min-h-[44px] px-4 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border-[1.5px] border-[#C7D2FE] text-xs sm:text-sm font-bold text-[#1E40AF] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {applyingPreset ? 'Menerapkan...' : 'Preset Denah Qini (25+8)'}
+                </button>
                 <button
                   type="button"
                   onClick={handleResetDraft}
@@ -809,6 +844,37 @@ export default function AdminEditorPage() {
                     </button>
                   </div>
 
+                  {newAssetType === 'tent' && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Standar 2x2');
+                          setNewBoothColor('#84cc16');
+                          setNewBoothPrice(2000000);
+                          setNewBoothWidth(34);
+                          setNewBoothHeight(34);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#D9F99D] bg-[#F7FEE7] hover:bg-[#ECFCCB] text-[11px] font-bold text-[#3F6212] cursor-pointer"
+                      >
+                        🟩 2×2 Standar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Divisi 3x3');
+                          setNewBoothColor('#2563eb');
+                          setNewBoothPrice(0);
+                          setNewBoothWidth(50);
+                          setNewBoothHeight(50);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-bold text-[#1E40AF] cursor-pointer"
+                      >
+                        🟦 3×3 Divisi
+                      </button>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block font-bold text-xs text-[#2A3B35] mb-1">
                       {newAssetType === 'table' ? 'Nama / Kode Meja' : 'Nomor / Nama Booth'}
@@ -823,6 +889,37 @@ export default function AdminEditorPage() {
                     />
                   </div>
 
+                  {newAssetType === 'tent' && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Standar 2x2');
+                          setNewBoothColor('#84cc16');
+                          setNewBoothPrice(2000000);
+                          setNewBoothWidth(34);
+                          setNewBoothHeight(34);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#D9F99D] bg-[#F7FEE7] hover:bg-[#ECFCCB] text-[11px] font-bold text-[#3F6212] cursor-pointer"
+                      >
+                        🟩 2×2 Standar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Divisi 3x3');
+                          setNewBoothColor('#2563eb');
+                          setNewBoothPrice(0);
+                          setNewBoothWidth(50);
+                          setNewBoothHeight(50);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-bold text-[#1E40AF] cursor-pointer"
+                      >
+                        🟦 3×3 Divisi
+                      </button>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block font-bold text-xs text-[#2A3B35] mb-1">Kategori</label>
                     <input
@@ -833,6 +930,37 @@ export default function AdminEditorPage() {
                       className="fresh-field"
                     />
                   </div>
+
+                  {newAssetType === 'tent' && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Standar 2x2');
+                          setNewBoothColor('#84cc16');
+                          setNewBoothPrice(2000000);
+                          setNewBoothWidth(34);
+                          setNewBoothHeight(34);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#D9F99D] bg-[#F7FEE7] hover:bg-[#ECFCCB] text-[11px] font-bold text-[#3F6212] cursor-pointer"
+                      >
+                        🟩 2×2 Standar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewBoothCat('Divisi 3x3');
+                          setNewBoothColor('#2563eb');
+                          setNewBoothPrice(0);
+                          setNewBoothWidth(50);
+                          setNewBoothHeight(50);
+                        }}
+                        className="min-h-[36px] rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[11px] font-bold text-[#1E40AF] cursor-pointer"
+                      >
+                        🟦 3×3 Divisi
+                      </button>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block font-bold text-xs text-[#2A3B35] mb-1">
