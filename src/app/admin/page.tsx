@@ -92,6 +92,18 @@ export default function AdminEditorPage() {
   // Action loading states
   const [savingLayout, setSavingLayout] = useState(false);
   const [applyingPreset, setApplyingPreset] = useState(false);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presets, setPresets] = useState<
+    Array<{ id: string; name: string; isBuiltIn: boolean; boothCount: number }>
+  >([
+    {
+      id: 'qini-default',
+      name: 'Preset Qini Nasional (25 Standar + 8 Divisi)',
+      isBuiltIn: true,
+      boothCount: 33,
+    },
+  ]);
+  const [selectedPresetId, setSelectedPresetId] = useState('qini-default');
   const [creatingBooth, setCreatingBooth] = useState(false);
   const [updatingProperties, setUpdatingProperties] = useState(false);
   const [deletingBooth, setDeletingBooth] = useState(false);
@@ -112,9 +124,24 @@ export default function AdminEditorPage() {
     checkAuth();
   }, [initialize, router]);
 
+  const fetchPresets = async () => {
+    try {
+      const res = await fetch('/api/booths/presets');
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list) && list.length > 0) {
+          setPresets(list);
+        }
+      }
+    } catch {
+      // keep default
+    }
+  };
+
   useEffect(() => {
     fetchBooths();
     fetchLayout();
+    fetchPresets();
   }, [fetchBooths, fetchLayout]);
 
   useEffect(() => {
@@ -369,8 +396,9 @@ export default function AdminEditorPage() {
 
   const handleApplyQiniPreset = async () => {
     if (!token || applyingPreset) return;
+    const chosen = presets.find((p) => p.id === selectedPresetId);
     const confirmed = window.confirm(
-      'Terapkan Preset Denah Qini (25 Tenda Hijau 2x2 + 8 Tenda Biru 3x3 Divisi)?\nTenda dengan nomor yang sama (1-25, D1-D8) akan disesuaikan posisi & ukurannya tanpa menghapus data booking.'
+      `Terapkan preset "${chosen?.name || 'Preset Qini'}" (${chosen?.boothCount || 33} tenda)?\nTenda dengan nomor yang sama akan disesuaikan posisi & ukurannya tanpa menghapus data booking.`
     );
     if (!confirmed) return;
 
@@ -378,18 +406,68 @@ export default function AdminEditorPage() {
     try {
       const res = await fetch('/api/booths/apply-preset', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ presetId: selectedPresetId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menerapkan preset denah');
       toast.success(
-        `Preset Qini diterapkan (${data.createdCount} baru, ${data.updatedCount} diperbarui)`
+        `Preset diterapkan (${data.createdCount} baru, ${data.updatedCount} diperbarui) & live di web!`
       );
       await fetchBooths();
     } catch (err: any) {
       toast.error(err.message || 'Gagal menerapkan preset denah');
     } finally {
       setApplyingPreset(false);
+    }
+  };
+
+  const handleSaveCurrentAsPreset = async () => {
+    if (!token || savingPreset) return;
+    const name = window.prompt('Simpan posisi tenda saat ini sebagai preset baru.\nMasukkan nama preset:', 'Qini Nasional Custom');
+    if (!name || !name.trim()) return;
+
+    setSavingPreset(true);
+    try {
+      const res = await fetch('/api/booths/presets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan preset');
+      toast.success(`Preset "${data.preset.name}" berhasil disimpan!`);
+      await fetchPresets();
+      setSelectedPresetId(data.preset.id);
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menyimpan preset');
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const handleDeleteSelectedPreset = async () => {
+    if (!token || selectedPresetId === 'qini-default') return;
+    const chosen = presets.find((p) => p.id === selectedPresetId);
+    if (!window.confirm(`Hapus preset "${chosen?.name}"?`)) return;
+
+    try {
+      const res = await fetch(`/api/booths/presets?id=${encodeURIComponent(selectedPresetId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Gagal menghapus preset');
+      toast.success('Preset dihapus');
+      setSelectedPresetId('qini-default');
+      await fetchPresets();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menghapus preset');
     }
   };
 
@@ -615,14 +693,6 @@ export default function AdminEditorPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  disabled={applyingPreset}
-                  onClick={handleApplyQiniPreset}
-                  className="min-h-[44px] px-4 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border-[1.5px] border-[#C7D2FE] text-xs sm:text-sm font-bold text-[#1E40AF] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {applyingPreset ? 'Menerapkan...' : 'Preset Denah Qini (25+8)'}
-                </button>
-                <button
-                  type="button"
                   onClick={handleResetDraft}
                   className="min-h-[44px] px-4 rounded-2xl bg-white hover:bg-[#F4F6F3] border-[1.5px] border-[#E3E8E4] text-xs sm:text-sm font-bold text-[#0E1F1A] flex items-center gap-1.5 cursor-pointer"
                 >
@@ -639,6 +709,51 @@ export default function AdminEditorPage() {
                   {savingLayout ? 'Menyimpan...' : 'Simpan Layout Denah'}
                 </button>
               </div>
+            </div>
+
+            {/* Preset Posisi Denah Bar */}
+            <div className="fresh-card p-3.5 sm:px-4.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                <span className="text-xs font-extrabold text-[#0E1F1A] whitespace-nowrap">
+                  📌 Preset Posisi Tenda:
+                </span>
+                <select
+                  value={selectedPresetId}
+                  onChange={(e) => setSelectedPresetId(e.target.value)}
+                  className="fresh-field max-w-[340px] min-h-[38px] text-xs font-bold"
+                >
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.boothCount} tenda)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={applyingPreset}
+                  onClick={handleApplyQiniPreset}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] text-xs font-bold text-[#1E40AF] cursor-pointer disabled:opacity-50"
+                >
+                  {applyingPreset ? 'Memuat...' : 'Muat Preset ke Web'}
+                </button>
+                {selectedPresetId !== 'qini-default' && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelectedPreset}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#FFF1F2] hover:bg-[#FFE4E6] border border-[#FECDD3] text-xs font-bold text-[#BE123C] cursor-pointer"
+                  >
+                    Hapus Preset
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={savingPreset}
+                onClick={handleSaveCurrentAsPreset}
+                className="min-h-[38px] px-3.5 rounded-xl bg-white hover:bg-[#F4F6F3] border-[1.5px] border-[#E3E8E4] text-xs font-bold text-[#0E1F1A] cursor-pointer disabled:opacity-50"
+              >
+                {savingPreset ? 'Menyimpan...' : '+ Simpan Posisi Sekarang jadi Preset'}
+              </button>
             </div>
 
             {/* 2-Col Workspace */}

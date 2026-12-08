@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { getDb } from '@/lib/db';
+import { getDb, queryOne } from '@/lib/db';
 import { verifyAuth } from '@/lib/auth';
-import { QINI_PRESET_BOOTHS } from '@/lib/qini-preset';
+import { PresetBooth, QINI_PRESET_BOOTHS } from '@/lib/qini-preset';
 
 export async function POST(req: Request) {
   try {
@@ -12,6 +12,26 @@ export async function POST(req: Request) {
         { error: 'Admin privileges required' },
         { status: 403 }
       );
+    }
+
+    let presetId = 'qini-default';
+    try {
+      const body = await req.json();
+      if (body?.presetId) presetId = String(body.presetId);
+    } catch {
+      // Empty body defaults to qini-default
+    }
+
+    let targetBooths: PresetBooth[] = QINI_PRESET_BOOTHS;
+    if (presetId !== 'qini-default') {
+      const row = await queryOne('SELECT boothsJson FROM layout_presets WHERE id = ?', [presetId]);
+      if (!row) {
+        return NextResponse.json(
+          { error: 'Preset tidak ditemukan' },
+          { status: 404 }
+        );
+      }
+      targetBooths = JSON.parse(row.boothsJson || '[]');
     }
 
     const pool = await getDb();
@@ -31,7 +51,7 @@ export async function POST(req: Request) {
         }
       }
 
-      for (const b of QINI_PRESET_BOOTHS) {
+      for (const b of targetBooths) {
         const existingId = byName.get(b.name);
         if (existingId) {
           await conn.execute(
@@ -82,12 +102,12 @@ export async function POST(req: Request) {
       success: true,
       updatedCount,
       createdCount,
-      totalPreset: QINI_PRESET_BOOTHS.length,
+      totalPreset: targetBooths.length,
     });
   } catch (error: any) {
     console.error('Apply preset layout error:', error);
     return NextResponse.json(
-      { error: 'Gagal menerapkan preset denah Qini' },
+      { error: 'Gagal menerapkan preset denah' },
       { status: 500 }
     );
   }
