@@ -6,6 +6,34 @@ import { notifyBoothCreated } from '@/lib/socket-server';
 
 export async function GET() {
   try {
+    // Auto-heal orphaned occupied booths (e.g. after user/booking deletion or when zero tenant users exist)
+    const userCountRow = await queryOne("SELECT COUNT(*) AS cnt FROM users WHERE role != 'ADMIN'");
+    const activeBookingRow = await queryOne(
+      "SELECT COUNT(*) AS cnt FROM bookings WHERE status IN ('pending', 'dp', 'lunas', 'confirmed')"
+    );
+    const tenantCount = Number(userCountRow?.cnt || 0);
+    const activeBookingCount = Number(activeBookingRow?.cnt || 0);
+
+    if (tenantCount === 0 && activeBookingCount === 0) {
+      await execute(
+        `UPDATE booths
+         SET status = 'available', ownerId = NULL, ownerName = NULL
+         WHERE status IN ('pending', 'dp', 'lunas', 'booked', 'sold')`
+      );
+    } else {
+      await execute(
+        `UPDATE booths
+         SET status = 'available', ownerId = NULL, ownerName = NULL
+         WHERE status IN ('pending', 'dp', 'lunas', 'booked', 'sold')
+           AND ownerId IS NULL
+           AND (ownerName IS NULL OR TRIM(ownerName) = '')
+           AND NOT EXISTS (
+             SELECT 1 FROM bookings bk
+             WHERE bk.boothId = booths.id AND bk.status IN ('pending', 'dp', 'lunas', 'confirmed')
+           )`
+      );
+    }
+
     const booths = await query('SELECT * FROM booths ORDER BY name ASC');
     return NextResponse.json(booths);
   } catch (error: any) {

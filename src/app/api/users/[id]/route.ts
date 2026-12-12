@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { queryOne, execute } from '@/lib/db';
+import { getDb, queryOne, execute } from '@/lib/db';
 import { verifyAuth } from '@/lib/auth';
 
 function generateTempPassword(): string {
@@ -62,7 +62,57 @@ export async function DELETE(
       return NextResponse.json({ error: 'Tidak dapat menghapus akun sendiri' }, { status: 400 });
     }
 
-    await execute('DELETE FROM users WHERE id = ?', [id]);
+    const pool = await getDb();
+    const conn = await pool.getConnection();
+    const now = new Date();
+
+    try {
+      await conn.beginTransaction();
+
+      // Collect all booths linked to this user via bookings or ownerId
+      const [linkedRows]: any = await conn.execute(
+        `SELECT id FROM booths WHERE ownerId = ?
+         UNION
+         SELECT DISTINCT boothId AS id FROM bookings WHERE userId = ?`,
+        [id, id]
+      );
+      const boothIds = (linkedRows || []).map((r: any) => r.id).filter(Boolean);
+
+      // Delete user's bookings first so booths have no dangling active bookings
+      await conn.execute('DELETE FROM bookings WHERE userId = ?', [id]);
+      await conn.execute('DELETE FROM users WHERE id = ?', [id]);
+
+      // Reset all booths that belonged to this user back to available
+      for (const boothId of boothIds) {
+        await conn.execute(
+          `UPDATE booths
+           SET status = 'available', ownerId = NULL, ownerName = NULL, updatedAt = ?
+           WHERE id = ? AND status != 'disabled'`,
+          [now, boothId]
+        );
+      }
+
+      // Safety net: if no non-admin users remain, reset any leftover occupied booths
+      const [remainingUsers]: any = await conn.execute(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role != 'ADMIN'"
+      );
+      if (Number(remainingUsers?.[0]?.cnt || 0) === 0) {
+        await conn.execute(
+          `UPDATE booths
+           SET status = 'available', ownerId = NULL, ownerName = NULL, updatedAt = ?
+           WHERE status IN ('pending', 'dp', 'lunas', 'booked', 'sold')`,
+          [now]
+        );
+      }
+
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
+    }
+
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Delete user error:', error);
