@@ -26,7 +26,9 @@ import {
   AlertTriangle,
   LogOut,
   ShieldCheck,
+  Camera,
 } from 'lucide-react';
+import { compressAvatarFile } from '../../lib/image-compress';
 import {
   EVENT_DAYS,
   formatDateIndo,
@@ -468,10 +470,14 @@ export default function TenantDashboardPage() {
 
         <div className="mt-auto flex items-center gap-3 bg-white/10 p-3 rounded-[18px]">
           <div
-            className="w-11 h-11 rounded-2xl grid place-items-center font-extrabold text-white shrink-0"
+            className="w-11 h-11 rounded-2xl grid place-items-center font-extrabold text-white shrink-0 overflow-hidden"
             style={{ background: 'linear-gradient(135deg, #FF7A59, #FFB36B)' }}
           >
-            {avatarInitial}
+            {user.avatarUrl ? (
+              <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+            ) : (
+              avatarInitial
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <b className="block text-sm font-bold truncate">{displayStand}</b>
@@ -496,10 +502,14 @@ export default function TenantDashboardPage() {
         <header className="flex items-center justify-between pt-4 pb-3.5 lg:pt-7 lg:pb-5">
           <div className="flex items-center gap-3">
             <div
-              className="lg:hidden w-11 h-11 rounded-2xl grid place-items-center font-extrabold text-white text-base shrink-0"
+              className="lg:hidden w-11 h-11 rounded-2xl grid place-items-center font-extrabold text-white text-base shrink-0 overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #FF7A59, #FFB36B)' }}
             >
-              {avatarInitial}
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+              ) : (
+                avatarInitial
+              )}
             </div>
             <div>
               <small className="block text-xs font-semibold text-[#66746E]">{greetingText}</small>
@@ -527,6 +537,26 @@ export default function TenantDashboardPage() {
             </div>
             <div className="flex-1 text-xs font-semibold text-[#A63A1B]">
               Kata sandi Anda masih sementara dari Panitia. Segera ganti di tab{' '}
+              <button
+                type="button"
+                onClick={() => setActiveView('akun')}
+                className="underline font-extrabold cursor-pointer"
+              >
+                Akun
+              </button>
+              .
+            </div>
+          </div>
+        )}
+
+        {/* Missing PP alert */}
+        {!user.avatarUrl && (
+          <div className="mb-4 rounded-[20px] bg-[#E3F1FF] border border-[#BFDBFE] p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#2563EB] text-white grid place-items-center shrink-0">
+              <Camera className="h-5 w-5" />
+            </div>
+            <div className="flex-1 text-xs font-semibold text-[#1E3A8A]">
+              Foto profil (PP) belum dipasang. Pasang foto agar panitia mudah mengenali Anda di tab{' '}
               <button
                 type="button"
                 onClick={() => setActiveView('akun')}
@@ -947,6 +977,63 @@ export default function TenantDashboardPage() {
               {/* Profil Form */}
               <form onSubmit={handleSaveProfile} className="fresh-card p-4.5 grid gap-3.5">
                 <b className="text-sm font-extrabold text-[#0E1F1A]">Profil</b>
+
+                {/* Avatar Upload */}
+                <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-[#F4F6F3] border border-[#E3E8E4]">
+                  <div
+                    className="w-14 h-14 rounded-2xl grid place-items-center font-extrabold text-white text-lg shrink-0 overflow-hidden"
+                    style={{ background: 'linear-gradient(135deg, #FF7A59, #FFB36B)' }}
+                  >
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                    ) : (
+                      avatarInitial
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-extrabold text-[#0E1F1A]">Foto Profil (PP)</div>
+                    <div className="text-[11px] text-[#66746E] mb-2">
+                      Supaya panitia mudah mengenali pemilik stand.
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B2B24] hover:bg-[#134B3E] text-white text-xs font-bold cursor-pointer">
+                        <Camera className="h-3.5 w-3.5" />
+                        {user.avatarUrl ? 'Ganti PP' : 'Upload PP'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const compressed = await compressAvatarFile(file);
+                              const ok = await updateProfile({ avatarUrl: compressed });
+                              if (ok) toast.success('Foto profil berhasil diperbarui!');
+                              else toast.error('Gagal menyimpan foto profil');
+                            } catch (err: any) {
+                              toast.error(err?.message || 'Gagal memproses gambar');
+                            }
+                          }}
+                        />
+                      </label>
+                      {user.avatarUrl && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await updateProfile({ avatarUrl: null });
+                            if (ok) toast.success('Foto profil dihapus');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-white border border-[#E3E8E4] text-xs font-bold text-[#66746E] hover:text-[#A63A1B] cursor-pointer"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block font-bold text-xs text-[#2A3B35] mb-1.5">
                     Nama pemilik

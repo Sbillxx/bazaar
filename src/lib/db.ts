@@ -112,6 +112,9 @@ export async function getDb(): Promise<Pool> {
     if (!userCols.has('origin')) {
       await pool.query(`ALTER TABLE users ADD COLUMN origin VARCHAR(100) NULL AFTER phone`);
     }
+    if (!userCols.has('avatarUrl')) {
+      await pool.query(`ALTER TABLE users ADD COLUMN avatarUrl LONGTEXT NULL AFTER origin`).catch(() => {});
+    }
     if (!userCols.has('isTempPassword')) {
       await pool.query(`ALTER TABLE users ADD COLUMN isTempPassword TINYINT(1) NOT NULL DEFAULT 1 AFTER role`);
     }

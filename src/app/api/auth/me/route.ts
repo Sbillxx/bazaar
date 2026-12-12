@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     }
 
     const user = await queryOne(
-      'SELECT id, username, email, name, standName, phone, origin, role, isTempPassword, createdAt FROM users WHERE id = ?',
+      'SELECT id, username, email, name, standName, phone, origin, avatarUrl, role, isTempPassword, createdAt FROM users WHERE id = ?',
       [auth.id]
     );
 

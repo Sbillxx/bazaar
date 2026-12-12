@@ -52,6 +52,7 @@ export async function POST(req: Request) {
         standName: user.standName,
         phone: user.phone,
         origin: user.origin,
+        avatarUrl: user.avatarUrl || null,
         role: user.role,
         isTempPassword: Boolean(user.isTempPassword),
       },

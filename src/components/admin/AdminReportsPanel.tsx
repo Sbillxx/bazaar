@@ -438,26 +438,6 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
           </table>
         </div>
       </div>
-
-      {/* Buat Edisi Qini Nasional Baru */}
-      <form onSubmit={handleCreateEvent} className="fresh-card p-4.5 grid gap-2.5">
-        <h3 className="text-base font-extrabold text-[#0E1F1A]">Buat Edisi Qini Nasional Baru</h3>
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            placeholder="Contoh: Qini Nasional ke-165"
-            value={newEventName}
-            onChange={(e) => setNewEventName(e.target.value)}
-            className="fresh-field flex-1"
-          />
-          <button
-            type="submit"
-            className="min-h-[46px] px-5 rounded-2xl bg-[#0B2B24] hover:bg-[#134B3E] text-white text-sm font-bold cursor-pointer shrink-0"
-          >
-            Aktifkan Edisi
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

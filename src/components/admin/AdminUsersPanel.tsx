@@ -11,6 +11,7 @@ interface AdminUserItem {
   standName?: string | null;
   phone?: string | null;
   origin?: string | null;
+  avatarUrl?: string | null;
   role: string;
   isTempPassword: number;
   boothCount: number;
@@ -323,16 +324,27 @@ export default function AdminUsersPanel({ token }: AdminUsersPanelProps) {
                   filtered.map((u) => (
                     <tr key={u.id} className="hover:bg-[#F6F8F6]/70">
                       <td className="py-2.5 px-2">
-                        <div className="font-bold text-[#0E1F1A]">
-                          {u.standName || u.name}
-                          {u.role === 'ADMIN' && (
-                            <span className="ml-1.5 fresh-pill fresh-pill-ok text-[10px]!">
-                              ADMIN
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-[#66746E]">
-                          {u.name} {u.origin ? `· ${u.origin}` : ''} {u.phone ? `· ${u.phone}` : ''}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-[#EEF2EF] border border-[#E3E8E4] overflow-hidden grid place-items-center font-extrabold text-xs text-[#0B2B24] shrink-0">
+                            {u.avatarUrl ? (
+                              <img src={u.avatarUrl} alt={u.name} className="w-full h-full object-cover" />
+                            ) : (
+                              (u.name || u.username || 'T').charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-bold text-[#0E1F1A]">
+                              {u.standName || u.name}
+                              {u.role === 'ADMIN' && (
+                                <span className="ml-1.5 fresh-pill fresh-pill-ok text-[10px]!">
+                                  ADMIN
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-[#66746E]">
+                              {u.name} {u.origin ? `· ${u.origin}` : ''} {u.phone ? `· ${u.phone}` : ''}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-2.5 px-2 font-mono text-xs text-[#2A3B35]">@{u.username}</td>

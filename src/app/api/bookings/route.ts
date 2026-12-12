@@ -22,14 +22,15 @@ export async function GET(req: Request) {
       SELECT
         b.id, b.eventId, b.boothId, b.userId, b.status, b.price, b.dpAmount, b.paidAmount, b.refundAmount, b.paymentMethod, b.products, b.notes, b.createdAt, b.updatedAt,
         JSON_OBJECT('id', bt.id, 'name', bt.name, 'x', bt.x, 'y', bt.y, 'width', bt.width, 'height', bt.height, 'price', bt.price, 'category', bt.category, 'status', bt.status, 'assetType', bt.assetType) as booth,
-        JSON_OBJECT('id', u.id, 'username', u.username, 'name', u.name, 'standName', u.standName, 'phone', u.phone, 'origin', u.origin) as user,
+        JSON_OBJECT('id', u.id, 'username', u.username, 'name', u.name, 'standName', u.standName, 'phone', u.phone, 'origin', u.origin, 'avatarUrl', u.avatarUrl) as user,
         (SELECT c.checkedInAt FROM checkins c WHERE c.userId = u.id AND c.eventId = ? LIMIT 1) as checkedInAt
       FROM bookings b
       JOIN booths bt ON b.boothId = bt.id
       JOIN users u ON b.userId = u.id
+      WHERE b.eventId = ?
       ORDER BY b.createdAt DESC
       `,
-      [eventId]
+      [eventId, eventId]
     );
 
     const formatted = rows.map((r: any) => ({

@@ -8,6 +8,7 @@ export interface User {
   standName?: string | null;
   phone?: string | null;
   origin?: string | null;
+  avatarUrl?: string | null;
   role: string;
   isTempPassword?: boolean;
 }
@@ -19,10 +20,12 @@ interface AuthState {
   error: string | null;
   login: (username: string, password: string) => Promise<boolean>;
   updateProfile: (payload: {
+    username?: string;
     name?: string;
     standName?: string;
     phone?: string;
     origin?: string;
+    avatarUrl?: string | null;
     currentPassword?: string;
     newPassword?: string;
   }) => Promise<boolean>;

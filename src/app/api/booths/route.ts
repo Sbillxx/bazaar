@@ -34,8 +34,48 @@ export async function GET() {
       );
     }
 
+    const activeEvent = await queryOne('SELECT id FROM events WHERE isActive = 1 LIMIT 1');
+    const eventId = activeEvent?.id || 'qini-164';
+
+    const activeBookings = await query(
+      `SELECT b.boothId, b.userId, b.status, COALESCE(NULLIF(u.standName, ''), u.name) AS displayName
+       FROM bookings b
+       JOIN users u ON b.userId = u.id
+       WHERE b.eventId = ? AND b.status IN ('pending', 'dp', 'lunas', 'confirmed')
+       ORDER BY b.updatedAt DESC`,
+      [eventId]
+    );
+
+    const bookingByBooth = new Map<string, { status: string; userId: string; displayName: string }>();
+    for (const bk of activeBookings || []) {
+      if (!bookingByBooth.has(bk.boothId)) {
+        bookingByBooth.set(bk.boothId, bk);
+      }
+    }
+
     const booths = await query('SELECT * FROM booths ORDER BY name ASC');
-    return NextResponse.json(booths);
+    const resolved = (booths || []).map((booth: any) => {
+      if (booth.status === 'disabled') {
+        return { ...booth, ownerId: null, ownerName: null };
+      }
+      const bk = bookingByBooth.get(booth.id);
+      if (bk) {
+        return {
+          ...booth,
+          status: bk.status === 'confirmed' ? 'lunas' : bk.status,
+          ownerId: bk.userId,
+          ownerName: bk.displayName,
+        };
+      }
+      return {
+        ...booth,
+        status: 'available',
+        ownerId: null,
+        ownerName: null,
+      };
+    });
+
+    return NextResponse.json(resolved);
   } catch (error: any) {
     console.error('Get all booths error:', error);
     return NextResponse.json(

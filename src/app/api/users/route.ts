@@ -34,14 +34,14 @@ export async function GET(req: Request) {
     const users = await query(
       `
       SELECT
-        u.id, u.username, u.email, u.name, u.standName, u.phone, u.origin, u.role, u.isTempPassword, u.createdAt,
-        (SELECT COUNT(*) FROM bookings bk WHERE bk.userId = u.id AND bk.status != 'cancelled') as boothCount,
+        u.id, u.username, u.email, u.name, u.standName, u.phone, u.origin, u.avatarUrl, u.role, u.isTempPassword, u.createdAt,
+        (SELECT COUNT(*) FROM bookings bk WHERE bk.userId = u.id AND bk.eventId = ? AND bk.status != 'cancelled') as boothCount,
         (SELECT c.checkedInAt FROM checkins c WHERE c.userId = u.id AND c.eventId = ? LIMIT 1) as checkedInAt,
         (SELECT COALESCE(SUM(om.amount), 0) FROM daily_omsets om WHERE om.userId = u.id AND om.eventId = ?) as totalOmset
       FROM users u
       ORDER BY u.role ASC, u.createdAt DESC
       `,
-      [eventId, eventId]
+      [eventId, eventId, eventId]
     );
 
     return NextResponse.json(users);

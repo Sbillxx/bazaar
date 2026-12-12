@@ -11,12 +11,14 @@ import ColorPicker from '../../components/ui/ColorPicker';
 import AdminUsersPanel from '../../components/admin/AdminUsersPanel';
 import AdminBookingsPanel from '../../components/admin/AdminBookingsPanel';
 import AdminReportsPanel from '../../components/admin/AdminReportsPanel';
+import AdminSettingsPanel from '../../components/admin/AdminSettingsPanel';
 import { Toaster, toast } from 'react-hot-toast';
 import {
   Map as MapIcon,
   Wallet,
   Users,
   BarChart3,
+  Settings,
   Trash2,
   Save,
   RotateCcw,
@@ -55,7 +57,7 @@ export default function AdminEditorPage() {
 
   useSocket();
 
-  const [activeTab, setActiveTab] = useState<'denah' | 'bookings' | 'users' | 'reports'>('denah');
+  const [activeTab, setActiveTab] = useState<'denah' | 'bookings' | 'users' | 'reports' | 'settings'>('denah');
   const [localBooths, setLocalBooths] = useState<Booth[]>([]);
 
   // Sidebar creation parameters
@@ -567,7 +569,7 @@ export default function AdminEditorPage() {
   }
 
   const tabs: {
-    id: 'denah' | 'bookings' | 'users' | 'reports';
+    id: 'denah' | 'bookings' | 'users' | 'reports' | 'settings';
     label: string;
     mobileLabel: string;
     icon: React.ReactNode;
@@ -576,6 +578,7 @@ export default function AdminEditorPage() {
     { id: 'bookings', label: 'Komitmen & Bayar', mobileLabel: 'Bayar', icon: <Wallet className="h-5 w-5" /> },
     { id: 'users', label: 'User & Telegram', mobileLabel: 'User', icon: <Users className="h-5 w-5" /> },
     { id: 'reports', label: 'Omset & LPJ', mobileLabel: 'Omset', icon: <BarChart3 className="h-5 w-5" /> },
+    { id: 'settings', label: 'Setting Admin', mobileLabel: 'Setting', icon: <Settings className="h-5 w-5" /> },
   ];
 
   return (
@@ -677,6 +680,10 @@ export default function AdminEditorPage() {
         {activeTab === 'users' && token && <AdminUsersPanel token={token} />}
 
         {activeTab === 'reports' && token && <AdminReportsPanel token={token} />}
+
+        {activeTab === 'settings' && token && (
+          <AdminSettingsPanel token={token} onEditionChanged={fetchBooths} />
+        )}
 
         {activeTab === 'denah' && (
           <div className="grid gap-4">
@@ -1336,7 +1343,7 @@ export default function AdminEditorPage() {
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Menu Admin"
-        className="lg:hidden fixed left-3 right-3 bottom-3 z-40 bg-white/98 border border-[#E3E8E4] rounded-[26px] shadow-[0_12px_40px_rgba(14,31,26,0.16)] grid grid-cols-4 p-1.5 max-w-[560px] mx-auto"
+        className="lg:hidden fixed left-3 right-3 bottom-3 z-40 bg-white/98 border border-[#E3E8E4] rounded-[26px] shadow-[0_12px_40px_rgba(14,31,26,0.16)] grid grid-cols-5 p-1.5 max-w-[560px] mx-auto"
       >
         {tabs.map((t) => {
           const active = activeTab === t.id;

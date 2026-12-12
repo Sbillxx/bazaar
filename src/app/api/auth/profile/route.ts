@@ -12,7 +12,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { name, standName, phone, origin, newPassword, currentPassword } = body;
+    const { username, name, standName, phone, origin, avatarUrl, newPassword, currentPassword } = body;
 
     const user = await queryOne('SELECT * FROM users WHERE id = ?', [auth.id]);
     if (!user) {
@@ -20,6 +20,30 @@ export async function PUT(req: Request) {
     }
 
     const now = new Date();
+    let nextUsername = user.username;
+    if (username !== undefined) {
+      const cleanedUsername = String(username).trim().toLowerCase();
+      if (!cleanedUsername || cleanedUsername.length < 3) {
+        return NextResponse.json(
+          { error: 'Username minimal 3 karakter' },
+          { status: 400 }
+        );
+      }
+      if (cleanedUsername !== user.username) {
+        const conflict = await queryOne(
+          'SELECT id FROM users WHERE username = ? AND id != ?',
+          [cleanedUsername, auth.id]
+        );
+        if (conflict) {
+          return NextResponse.json(
+            { error: 'Username sudah dipakai akun lain' },
+            { status: 400 }
+          );
+        }
+        nextUsername = cleanedUsername;
+      }
+    }
+
     let hashedPassword = user.password;
     let isTempPassword = user.isTempPassword;
 
@@ -45,13 +69,15 @@ export async function PUT(req: Request) {
 
     await execute(
       `UPDATE users
-       SET name = ?, standName = ?, phone = ?, origin = ?, password = ?, isTempPassword = ?, updatedAt = ?
+       SET username = ?, name = ?, standName = ?, phone = ?, origin = ?, avatarUrl = ?, password = ?, isTempPassword = ?, updatedAt = ?
        WHERE id = ?`,
       [
+        nextUsername,
         name !== undefined ? name : user.name,
         standName !== undefined ? standName : user.standName,
         phone !== undefined ? phone : user.phone,
         origin !== undefined ? origin : user.origin,
+        avatarUrl !== undefined ? avatarUrl : user.avatarUrl,
         hashedPassword,
         isTempPassword,
         now,
@@ -60,7 +86,7 @@ export async function PUT(req: Request) {
     );
 
     const updated = await queryOne(
-      'SELECT id, username, email, name, standName, phone, origin, role, isTempPassword FROM users WHERE id = ?',
+      'SELECT id, username, email, name, standName, phone, origin, avatarUrl, role, isTempPassword FROM users WHERE id = ?',
       [auth.id]
     );
 
