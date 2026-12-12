@@ -632,10 +632,14 @@ export default function AdminEditorPage() {
 
         <div className="mt-auto bg-white/8 rounded-[18px] p-3 flex items-center gap-2.5">
           <div
-            className="w-10 h-10 rounded-[14px] grid place-items-center font-extrabold text-white shrink-0"
+            className="w-10 h-10 rounded-[14px] grid place-items-center font-extrabold text-white shrink-0 overflow-hidden"
             style={{ background: 'linear-gradient(135deg, #FF7A59, #FFB36B)' }}
           >
-            {user.name?.charAt(0).toUpperCase() || 'A'}
+            {user.avatarUrl ? (
+              <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+            ) : (
+              user.name?.charAt(0).toUpperCase() || 'A'
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <b className="block text-sm font-bold truncate">{user.name}</b>
