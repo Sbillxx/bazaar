@@ -33,10 +33,28 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
   const lastTouchDistRef = useRef<number | null>(null);
   const lastTouchCenterRef = useRef<{ x: number; y: number } | null>(null);
   const rafRef = useRef<number | null>(null);
+  const hasAutoFittedRef = useRef(false);
 
   useEffect(() => {
     Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   }, []);
+
+  // Auto-fit full map on mobile / narrow screens on first layout load
+  useEffect(() => {
+    if (hasAutoFittedRef.current || !layout?.imgWidth || !layout?.imgHeight || stageWidth <= 0) return;
+    if (scale === 1 && panX === 0 && panY === 0 && stageWidth < layout.imgWidth) {
+      const fitScale = Math.max(
+        0.3,
+        Math.min((stageWidth - 16) / layout.imgWidth, (stageHeight - 16) / layout.imgHeight, 1)
+      );
+      const centeredX = Math.round((stageWidth - layout.imgWidth * fitScale) / 2);
+      const centeredY = Math.round((stageHeight - layout.imgHeight * fitScale) / 2);
+      hasAutoFittedRef.current = true;
+      setCanvasTransform(fitScale, centeredX, centeredY);
+    } else if (stageWidth >= layout.imgWidth) {
+      hasAutoFittedRef.current = true;
+    }
+  }, [layout?.imgWidth, layout?.imgHeight, stageWidth, stageHeight, scale, panX, panY, setCanvasTransform]);
 
   // Keep canvas stage responsive to container using ResizeObserver
   useEffect(() => {
@@ -299,7 +317,7 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
     <div
       ref={containerRef}
       style={{ touchAction: 'none' }}
-      className="relative w-full h-[540px] sm:h-[580px] rounded-[20px] bg-[#E9EEEA] border border-[#E3E8E4] overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
+      className="relative w-full h-[430px] sm:h-[580px] rounded-[20px] bg-[#E9EEEA] border border-[#E3E8E4] overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
     >
 
       <Stage
@@ -322,9 +340,14 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
             setSelectedBoothId(null);
           }
         }}
+        onTap={(e) => {
+          if (e.target === stageRef.current) {
+            setSelectedBoothId(null);
+          }
+        }}
       >
         {/* Layer 1: Blueprint Floor Plan Image */}
-        <Layer>
+        <Layer listening={false}>
           {bgImage ? (
             <KonvaImage
               image={bgImage}
@@ -332,14 +355,9 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
               height={layout?.imgHeight || 800}
               opacity={0.92}
               perfectDrawEnabled={false}
-              onClick={() => setSelectedBoothId(null)}
-              onTap={() => setSelectedBoothId(null)}
             />
           ) : (
-            <Group
-              onClick={() => setSelectedBoothId(null)}
-              onTap={() => setSelectedBoothId(null)}
-            >
+            <Group>
               <Rect
                 width={layout?.imgWidth || 1200}
                 height={layout?.imgHeight || 800}

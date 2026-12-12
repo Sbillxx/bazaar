@@ -651,7 +651,7 @@ export default function AdminEditorPage() {
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 max-w-[1280px] mx-auto px-4 lg:px-8 pb-28 lg:pb-12 pt-3 lg:pt-6">
         {/* Mobile Sticky Header */}
-        <div className="lg:hidden sticky top-0 z-30 bg-[#F4F6F3]/95 backdrop-blur-md flex items-center justify-between py-3 mb-2">
+        <div className="lg:hidden sticky top-0 z-30 bg-[#F4F6F3]/98 flex items-center justify-between py-3 mb-2">
           <div className="flex items-center gap-2.5">
             <span
               className="w-9 h-9 rounded-xl grid place-items-center text-[#04281e]"
@@ -1336,7 +1336,7 @@ export default function AdminEditorPage() {
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Menu Admin"
-        className="lg:hidden fixed left-3 right-3 bottom-3 z-40 bg-white/93 backdrop-blur-md border border-[#E3E8E4] rounded-[26px] shadow-[0_12px_40px_rgba(14,31,26,0.16)] grid grid-cols-4 p-1.5 max-w-[560px] mx-auto"
+        className="lg:hidden fixed left-3 right-3 bottom-3 z-40 bg-white/98 border border-[#E3E8E4] rounded-[26px] shadow-[0_12px_40px_rgba(14,31,26,0.16)] grid grid-cols-4 p-1.5 max-w-[560px] mx-auto"
       >
         {tabs.map((t) => {
           const active = activeTab === t.id;
