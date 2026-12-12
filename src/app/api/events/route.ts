@@ -36,6 +36,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Nama event wajib diisi' }, { status: 400 });
     }
 
+    const trimmedName = String(name).trim();
+    // Extract trailing edition number if any (e.g. "Qini Nasional ke-164" or "164")
+    const numMatch = trimmedName.match(/(\d+)\s*$/);
+    const editionNum = numMatch ? numMatch[1] : null;
+
+    // Check if an event with same name or same edition number already exists -> activate instead of duplicating
+    const allEvents = await query('SELECT * FROM events ORDER BY createdAt DESC');
+    const existing = (allEvents || []).find((ev: any) => {
+      if (String(ev.name).trim().toLowerCase() === trimmedName.toLowerCase()) return true;
+      if (editionNum) {
+        const m = String(ev.name).trim().match(/(\d+)\s*$/);
+        if (m && m[1] === editionNum && ev.isActive) return true;
+      }
+      return false;
+    });
+
+    if (existing) {
+      await execute('UPDATE events SET isActive = 0');
+      await execute('UPDATE events SET isActive = 1 WHERE id = ?', [existing.id]);
+      const activeEvent = await queryOne('SELECT * FROM events WHERE id = ?', [existing.id]);
+      return NextResponse.json({ success: true, activeEvent, reused: true });
+    }
+
     const id = crypto.randomUUID();
     const now = new Date();
     const days = parseInt(daysCount, 10) || 4;
@@ -49,7 +72,7 @@ export async function POST(req: Request) {
     await execute(
       `INSERT INTO events (id, name, startDate, endDate, daysCount, isActive, createdAt)
        VALUES (?, ?, ?, ?, ?, 1, ?)`,
-      [id, name.trim(), startDate || '', computedEnd, days, now]
+      [id, trimmedName, startDate || '', computedEnd, days, now]
     );
 
     const activeEvent = await queryOne('SELECT * FROM events WHERE id = ?', [id]);
@@ -98,5 +121,22 @@ export async function PUT(req: Request) {
   } catch (error: any) {
     console.error('Update event error:', error);
     return NextResponse.json({ error: 'Gagal memperbarui jadwal event' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const auth = verifyAuth(req);
+    if (!auth || auth.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Admin privileges required' }, { status: 403 });
+    }
+
+    await execute('DELETE FROM events WHERE isActive = 0');
+    const events = await query('SELECT * FROM events ORDER BY createdAt DESC');
+    const activeEvent = events.find((e: any) => e.isActive) || events[0] || null;
+    return NextResponse.json({ success: true, events, activeEvent });
+  } catch (error: any) {
+    console.error('Cleanup events error:', error);
+    return NextResponse.json({ error: 'Gagal membersihkan sesi edisi' }, { status: 500 });
   }
 }
