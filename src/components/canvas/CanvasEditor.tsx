@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import Konva from 'konva';
 import { Stage, Layer, Rect, Text, Group, Transformer, Image as KonvaImage } from 'react-konva';
 import { useBoothStore, Booth } from '../../store/boothStore';
 import { hexToRgba } from '../ui/ColorPicker';
@@ -23,27 +24,37 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
   } = useBoothStore();
 
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
-  const [stageWidth, setStageWidth] = useState(1000);
+  const [stageSize, setStageSize] = useState({ width: 1000, height: 600 });
+  const stageWidth = stageSize.width;
+  const stageHeight = stageSize.height;
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<any>(null);
   const transformerRef = useRef<any>(null);
+  const lastTouchDistRef = useRef<number | null>(null);
+  const lastTouchCenterRef = useRef<{ x: number; y: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
 
-  // Keep canvas stage width responsive to container using ResizeObserver
+  useEffect(() => {
+    Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  }, []);
+
+  // Keep canvas stage responsive to container using ResizeObserver
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const updateWidth = () => {
-      if (el.clientWidth > 0) {
-        setStageWidth(el.clientWidth);
+    const updateSize = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setStageSize({ width: el.clientWidth, height: el.clientHeight });
       }
     };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
     ro.observe(el);
-    window.addEventListener('resize', updateWidth);
+    window.addEventListener('resize', updateSize);
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', updateWidth);
+      window.removeEventListener('resize', updateSize);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 
@@ -120,7 +131,85 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
   // Stage Drag
   const handleDragEnd = (e: any) => {
     if (e.target === stageRef.current) {
-      setCanvasTransform(scale, e.target.x(), e.target.y());
+      setCanvasTransform(stageRef.current.scaleX(), e.target.x(), e.target.y());
+    }
+  };
+
+  const handleTouchStart = (e: any) => {
+    const touches = e.evt.touches;
+    const stage = stageRef.current;
+    if (!stage || !touches) return;
+
+    if (touches.length === 2) {
+      e.evt.preventDefault();
+      stage.stopDrag();
+      stage.draggable(false);
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      lastTouchDistRef.current = Math.hypot(dx, dy);
+      const rect = stage.container().getBoundingClientRect();
+      lastTouchCenterRef.current = {
+        x: (touches[0].clientX + touches[1].clientX) / 2 - rect.left,
+        y: (touches[0].clientY + touches[1].clientY) / 2 - rect.top,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: any) => {
+    const touches = e.evt.touches;
+    const stage = stageRef.current;
+    if (!stage || !touches || touches.length !== 2) return;
+
+    e.evt.preventDefault();
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    const rect = stage.container().getBoundingClientRect();
+    const center = {
+      x: (touches[0].clientX + touches[1].clientX) / 2 - rect.left,
+      y: (touches[0].clientY + touches[1].clientY) / 2 - rect.top,
+    };
+
+    if (!lastTouchDistRef.current || !lastTouchCenterRef.current) {
+      lastTouchDistRef.current = dist;
+      lastTouchCenterRef.current = center;
+      return;
+    }
+
+    const oldScale = stage.scaleX();
+    const pointTo = {
+      x: (center.x - stage.x()) / oldScale,
+      y: (center.y - stage.y()) / oldScale,
+    };
+
+    const newScale = Math.max(0.3, Math.min(oldScale * (dist / lastTouchDistRef.current), 4.0));
+    const dxCenter = center.x - lastTouchCenterRef.current.x;
+    const dyCenter = center.y - lastTouchCenterRef.current.y;
+
+    const newPos = {
+      x: center.x - pointTo.x * newScale + dxCenter,
+      y: center.y - pointTo.y * newScale + dyCenter,
+    };
+
+    lastTouchDistRef.current = dist;
+    lastTouchCenterRef.current = center;
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      stage.scale({ x: newScale, y: newScale });
+      stage.position(newPos);
+      stage.batchDraw();
+    });
+  };
+
+  const handleTouchEnd = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (lastTouchDistRef.current !== null) {
+      lastTouchDistRef.current = null;
+      lastTouchCenterRef.current = null;
+      stage.draggable(true);
+      setCanvasTransform(stage.scaleX(), stage.x(), stage.y());
     }
   };
 
@@ -209,13 +298,14 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[540px] sm:h-[580px] rounded-[20px] bg-[#E9EEEA] border border-[#E3E8E4] overflow-hidden select-none cursor-grab active:cursor-grabbing"
+      style={{ touchAction: 'none' }}
+      className="relative w-full h-[540px] sm:h-[580px] rounded-[20px] bg-[#E9EEEA] border border-[#E3E8E4] overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
     >
 
       <Stage
         ref={stageRef}
         width={stageWidth}
-        height={600}
+        height={stageHeight}
         scaleX={scale}
         scaleY={scale}
         x={panX}
@@ -223,6 +313,9 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
         draggable={true}
         onWheel={handleWheel}
         onDragEnd={handleDragEnd}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
         onClick={(e) => {
           // If clicked empty canvas space, deselect active node
           if (e.target === stageRef.current) {
@@ -237,7 +330,8 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
               image={bgImage}
               width={layout?.imgWidth || 1200}
               height={layout?.imgHeight || 800}
-              opacity={0.9}
+              opacity={0.92}
+              perfectDrawEnabled={false}
               onClick={() => setSelectedBoothId(null)}
               onTap={() => setSelectedBoothId(null)}
             />
@@ -317,6 +411,7 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                   strokeWidth={isSelected ? 2.5 : 1.5}
                   dash={isTable ? [6, 3] : undefined}
                   cornerRadius={isTable ? 8 : 4}
+                  perfectDrawEnabled={false}
                 />
 
                 {isTable && booth.width > 24 && booth.height > 20 && (
@@ -329,6 +424,8 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                     strokeWidth={0.8}
                     opacity={0.5}
                     cornerRadius={5}
+                    listening={false}
+                    perfectDrawEnabled={false}
                   />
                 )}
 
@@ -343,6 +440,8 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                   fontSize={isTable ? 10 : 12}
                   fontStyle="bold"
                   wrap="char"
+                  listening={false}
+                  perfectDrawEnabled={false}
                 />
 
                 {/* Price or Table Tag overlay */}
@@ -355,6 +454,8 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                     fill="#4A5A53"
                     fontSize={8}
                     fontStyle="bold"
+                    listening={false}
+                    perfectDrawEnabled={false}
                   />
                 )}
               </Group>

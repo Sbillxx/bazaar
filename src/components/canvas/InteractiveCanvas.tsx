@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import Konva from 'konva';
 import { Stage, Layer, Rect, Text, Group, Image as KonvaImage } from 'react-konva';
 import { useBoothStore, Booth } from '../../store/boothStore';
 import { hexToRgba } from '../ui/ColorPicker';
@@ -31,27 +32,56 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
 
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
-  const [stageWidth, setStageWidth] = useState(1000);
+  const [stageSize, setStageSize] = useState({ width: 1000, height: 600 });
+  const stageWidth = stageSize.width;
+  const stageHeight = stageSize.height;
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<any>(null);
+  const hasAutoFittedRef = useRef(false);
+  const lastTouchDistRef = useRef<number | null>(null);
+  const lastTouchCenterRef = useRef<{ x: number; y: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    // Cap pixelRatio at 2x so 3x-4x mobile screens stay crisp without heavy raster lag
+    Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const updateWidth = () => {
-      if (el.clientWidth > 0) {
-        setStageWidth(el.clientWidth);
+    const updateSize = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setStageSize({ width: el.clientWidth, height: el.clientHeight });
       }
     };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
     ro.observe(el);
-    window.addEventListener('resize', updateWidth);
+    window.addEventListener('resize', updateSize);
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', updateWidth);
+      window.removeEventListener('resize', updateSize);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, []);
+
+  // Auto-fit full map on mobile / narrow screens on first layout load
+  useEffect(() => {
+    if (hasAutoFittedRef.current || !layout?.imgWidth || !layout?.imgHeight || stageWidth <= 0) return;
+    if (scale === 1 && panX === 0 && panY === 0 && stageWidth < layout.imgWidth) {
+      const fitScale = Math.max(
+        0.3,
+        Math.min((stageWidth - 16) / layout.imgWidth, (stageHeight - 16) / layout.imgHeight, 1)
+      );
+      const centeredX = Math.round((stageWidth - layout.imgWidth * fitScale) / 2);
+      const centeredY = Math.round((stageHeight - layout.imgHeight * fitScale) / 2);
+      hasAutoFittedRef.current = true;
+      setCanvasTransform(fitScale, centeredX, centeredY);
+    } else if (stageWidth >= layout.imgWidth) {
+      hasAutoFittedRef.current = true;
+    }
+  }, [layout?.imgWidth, layout?.imgHeight, stageWidth, stageHeight, scale, panX, panY, setCanvasTransform]);
 
   useEffect(() => {
     if (layout?.imageUrl && layout.imageUrl !== '/uploads/default-blueprint.png') {
@@ -104,7 +134,85 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
 
   const handleDragEnd = (e: any) => {
     if (e.target === stageRef.current) {
-      setCanvasTransform(scale, e.target.x(), e.target.y());
+      setCanvasTransform(stageRef.current.scaleX(), e.target.x(), e.target.y());
+    }
+  };
+
+  const handleTouchStart = (e: any) => {
+    const touches = e.evt.touches;
+    const stage = stageRef.current;
+    if (!stage || !touches) return;
+
+    if (touches.length === 2) {
+      e.evt.preventDefault();
+      stage.stopDrag();
+      stage.draggable(false);
+      const dx = touches[0].clientX - touches[1].clientX;
+      const dy = touches[0].clientY - touches[1].clientY;
+      lastTouchDistRef.current = Math.hypot(dx, dy);
+      const rect = stage.container().getBoundingClientRect();
+      lastTouchCenterRef.current = {
+        x: (touches[0].clientX + touches[1].clientX) / 2 - rect.left,
+        y: (touches[0].clientY + touches[1].clientY) / 2 - rect.top,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: any) => {
+    const touches = e.evt.touches;
+    const stage = stageRef.current;
+    if (!stage || !touches || touches.length !== 2) return;
+
+    e.evt.preventDefault();
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    const dist = Math.hypot(dx, dy);
+    const rect = stage.container().getBoundingClientRect();
+    const center = {
+      x: (touches[0].clientX + touches[1].clientX) / 2 - rect.left,
+      y: (touches[0].clientY + touches[1].clientY) / 2 - rect.top,
+    };
+
+    if (!lastTouchDistRef.current || !lastTouchCenterRef.current) {
+      lastTouchDistRef.current = dist;
+      lastTouchCenterRef.current = center;
+      return;
+    }
+
+    const oldScale = stage.scaleX();
+    const pointTo = {
+      x: (center.x - stage.x()) / oldScale,
+      y: (center.y - stage.y()) / oldScale,
+    };
+
+    const newScale = Math.max(0.3, Math.min(oldScale * (dist / lastTouchDistRef.current), 4.0));
+    const dxCenter = center.x - lastTouchCenterRef.current.x;
+    const dyCenter = center.y - lastTouchCenterRef.current.y;
+
+    const newPos = {
+      x: center.x - pointTo.x * newScale + dxCenter,
+      y: center.y - pointTo.y * newScale + dyCenter,
+    };
+
+    lastTouchDistRef.current = dist;
+    lastTouchCenterRef.current = center;
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      stage.scale({ x: newScale, y: newScale });
+      stage.position(newPos);
+      stage.batchDraw();
+    });
+  };
+
+  const handleTouchEnd = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (lastTouchDistRef.current !== null) {
+      lastTouchDistRef.current = null;
+      lastTouchCenterRef.current = null;
+      stage.draggable(true);
+      setCanvasTransform(stage.scaleX(), stage.x(), stage.y());
     }
   };
 
@@ -180,7 +288,8 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-[540px] sm:h-[600px] rounded-[26px] bg-[#EEF3EF] border border-[#E3E8E4] shadow-[0_1px_2px_rgba(14,31,26,.04),0_8px_24px_rgba(14,31,26,.06)] overflow-hidden select-none cursor-grab active:cursor-grabbing"
+      style={{ touchAction: 'none' }}
+      className="relative w-full h-[540px] sm:h-[600px] rounded-[26px] bg-[#EEF3EF] border border-[#E3E8E4] shadow-[0_1px_2px_rgba(14,31,26,.04),0_8px_24px_rgba(14,31,26,.06)] overflow-hidden select-none touch-none cursor-grab active:cursor-grabbing"
     >
       {/* LIVE indicator pill */}
       <div className="absolute right-3.5 top-3.5 z-20 bg-white/95 px-3 py-1.5 rounded-full font-extrabold text-[11px] tracking-wider flex items-center gap-2 shadow-[0_6px_16px_rgba(14,31,26,0.12)] text-[#0E1F1A]">
@@ -191,7 +300,7 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
       <Stage
         ref={stageRef}
         width={stageWidth}
-        height={600}
+        height={stageHeight}
         scaleX={scale}
         scaleY={scale}
         x={panX}
@@ -199,6 +308,9 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
         draggable={true}
         onWheel={handleWheel}
         onDragEnd={handleDragEnd}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
         onClick={(e) => {
           if (e.target === stageRef.current) {
             setSelectedBoothId(null);
@@ -206,13 +318,14 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
         }}
       >
         {/* Layer 1: Blueprint Floor Plan Image */}
-        <Layer>
+        <Layer listening={false}>
           {bgImage ? (
             <KonvaImage
               image={bgImage}
               width={layout?.imgWidth || 1200}
               height={layout?.imgHeight || 800}
-              opacity={0.9}
+              opacity={0.92}
+              perfectDrawEnabled={false}
             />
           ) : (
             <Group>
@@ -301,7 +414,7 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
               >
                 {/* Coral highlight outline if owned by logged-in tenant */}
                 {isOwned && (
-                  <Group>
+                  <Group listening={false}>
                     <Rect
                       x={-5}
                       y={-5}
@@ -310,6 +423,7 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                       cornerRadius={14}
                       stroke="#FF7A59"
                       strokeWidth={3.5}
+                      perfectDrawEnabled={false}
                     />
                     <Rect
                       x={booth.width / 2 - 22}
@@ -318,6 +432,7 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                       height={18}
                       cornerRadius={9}
                       fill="#FF7A59"
+                      perfectDrawEnabled={false}
                     />
                     <Text
                       text="ANDA"
@@ -328,6 +443,7 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                       fill="#FFFFFF"
                       fontSize={9}
                       fontStyle="bold"
+                      perfectDrawEnabled={false}
                     />
                   </Group>
                 )}
@@ -340,9 +456,11 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                   strokeWidth={theme.strokeWidth}
                   dash={booth.status === 'available' || isTable ? [6, 4] : undefined}
                   cornerRadius={isTable ? 8 : 12}
-                  shadowBlur={isSelected ? 10 : 2}
+                  perfectDrawEnabled={false}
+                  shadowForStrokeEnabled={false}
+                  shadowBlur={isSelected ? 8 : 0}
                   shadowColor="rgba(14,31,26,0.22)"
-                  shadowOpacity={0.35}
+                  shadowOpacity={isSelected ? 0.35 : 0}
                 />
 
                 <Text
@@ -355,6 +473,8 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                   fontSize={isTable ? 10 : 13}
                   fontStyle="bold"
                   wrap="char"
+                  listening={false}
+                  perfectDrawEnabled={false}
                 />
 
                 {booth.height > 36 && (
@@ -370,6 +490,8 @@ export default function InteractiveCanvas({ onBoothSelect, currentUserId }: Inte
                     fill={theme.subTextColor}
                     fontSize={8.5}
                     fontStyle="bold"
+                    listening={false}
+                    perfectDrawEnabled={false}
                   />
                 )}
               </Group>
