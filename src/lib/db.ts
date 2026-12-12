@@ -115,6 +115,33 @@ export async function getDb(): Promise<Pool> {
     if (!userCols.has('avatarUrl')) {
       await pool.query(`ALTER TABLE users ADD COLUMN avatarUrl LONGTEXT NULL AFTER origin`).catch(() => {});
     }
+    if (!userCols.has('registeredEventId')) {
+      await pool.query(`ALTER TABLE users ADD COLUMN registeredEventId VARCHAR(191) NULL AFTER avatarUrl`).catch(() => {});
+      await pool.query(`
+        UPDATE users
+        SET registeredEventId = COALESCE(
+          (SELECT id FROM events WHERE isActive = 1 LIMIT 1),
+          'qini-164'
+        )
+        WHERE role != 'ADMIN' AND registeredEventId IS NULL
+      `).catch(() => {});
+    }
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS event_participants (
+        userId VARCHAR(191) NOT NULL,
+        eventId VARCHAR(191) NOT NULL,
+        createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+        PRIMARY KEY (userId, eventId)
+      )
+    `).catch(() => {});
+
+    await pool.query(`
+      INSERT IGNORE INTO event_participants (userId, eventId, createdAt)
+      SELECT DISTINCT userId, eventId, createdAt
+      FROM bookings
+      WHERE userId IS NOT NULL AND eventId IS NOT NULL
+    `).catch(() => {});
     if (!userCols.has('isTempPassword')) {
       await pool.query(`ALTER TABLE users ADD COLUMN isTempPassword TINYINT(1) NOT NULL DEFAULT 1 AFTER role`);
     }

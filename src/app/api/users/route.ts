@@ -28,8 +28,87 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Admin privileges required' }, { status: 403 });
     }
 
-    const activeEvent = await queryOne('SELECT id FROM events WHERE isActive = 1 LIMIT 1');
+    const { searchParams } = new URL(req.url);
+    const scope = searchParams.get('scope');
+
+    const activeEvent = await queryOne('SELECT id, name FROM events WHERE isActive = 1 LIMIT 1');
     const eventId = activeEvent?.id || 'qini-164';
+
+    if (scope === 'alumni') {
+      const [allUsers, allEvents, allParticipants, allBookings, allOmsets] = await Promise.all([
+        query(
+          `SELECT id, username, email, name, standName, phone, origin, avatarUrl, role, registeredEventId, createdAt
+           FROM users
+           WHERE role != 'ADMIN'
+           ORDER BY createdAt DESC`
+        ),
+        query('SELECT id, name, isActive FROM events ORDER BY createdAt DESC'),
+        query('SELECT userId, eventId FROM event_participants'),
+        query(
+          `SELECT b.userId, b.eventId, b.status, bt.name AS standCode
+           FROM bookings b
+           JOIN booths bt ON b.boothId = bt.id
+           WHERE b.status != 'cancelled'`
+        ),
+        query(
+          `SELECT userId, eventId, COALESCE(SUM(amount), 0) AS totalOmset
+           FROM daily_omsets
+           GROUP BY userId, eventId`
+        ),
+      ]);
+
+      const eventMap = new Map<string, { id: string; name: string; isActive: number }>();
+      for (const ev of allEvents || []) {
+        eventMap.set(ev.id, ev);
+      }
+
+      const omsetMap = new Map<string, number>();
+      for (const om of allOmsets || []) {
+        omsetMap.set(`${om.userId}::${om.eventId}`, Number(om.totalOmset || 0));
+      }
+
+      const result = (allUsers || []).map((u: any) => {
+        const userEventIds = new Set<string>();
+        if (u.registeredEventId) userEventIds.add(u.registeredEventId);
+        for (const ep of allParticipants || []) {
+          if (ep.userId === u.id && ep.eventId) userEventIds.add(ep.eventId);
+        }
+        for (const bk of allBookings || []) {
+          if (bk.userId === u.id && bk.eventId) userEventIds.add(bk.eventId);
+        }
+
+        const history = Array.from(userEventIds).map((evId) => {
+          const ev = eventMap.get(evId);
+          const bks = (allBookings || []).filter(
+            (bk: any) => bk.userId === u.id && bk.eventId === evId
+          );
+          return {
+            eventId: evId,
+            eventName: ev?.name || evId,
+            standCodes: bks.map((b: any) => `[${b.standCode}]`),
+            statuses: bks.map((b: any) => b.status),
+            totalOmset: omsetMap.get(`${u.id}::${evId}`) || 0,
+          };
+        });
+
+        const totalAllOmset = history.reduce((sum, h) => sum + h.totalOmset, 0);
+        const isInActiveEvent = userEventIds.has(eventId);
+
+        return {
+          ...u,
+          history,
+          totalAllOmset,
+          isInActiveEvent,
+        };
+      });
+
+      return NextResponse.json({
+        activeEventId: eventId,
+        activeEventName: activeEvent?.name || 'Qini Nasional ke-164',
+        events: allEvents || [],
+        alumni: result,
+      });
+    }
 
     const users = await query(
       `
@@ -39,9 +118,13 @@ export async function GET(req: Request) {
         (SELECT c.checkedInAt FROM checkins c WHERE c.userId = u.id AND c.eventId = ? LIMIT 1) as checkedInAt,
         (SELECT COALESCE(SUM(om.amount), 0) FROM daily_omsets om WHERE om.userId = u.id AND om.eventId = ?) as totalOmset
       FROM users u
+      WHERE u.role = 'ADMIN'
+         OR u.registeredEventId = ?
+         OR EXISTS (SELECT 1 FROM event_participants ep WHERE ep.userId = u.id AND ep.eventId = ?)
+         OR EXISTS (SELECT 1 FROM bookings bk WHERE bk.userId = u.id AND bk.eventId = ?)
       ORDER BY u.role ASC, u.createdAt DESC
       `,
-      [eventId, eventId, eventId]
+      [eventId, eventId, eventId, eventId, eventId, eventId]
     );
 
     return NextResponse.json(users);
@@ -90,9 +173,12 @@ export async function POST(req: Request) {
     const now = new Date();
     const userRole = role === 'ADMIN' ? 'ADMIN' : 'USER';
 
+    const activeEvent = await queryOne('SELECT id FROM events WHERE isActive = 1 LIMIT 1');
+    const eventId = activeEvent?.id || 'qini-164';
+
     await execute(
-      `INSERT INTO users (id, username, email, password, name, standName, phone, origin, role, isTempPassword, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, username, email, password, name, standName, phone, origin, registeredEventId, role, isTempPassword, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         username,
@@ -102,12 +188,20 @@ export async function POST(req: Request) {
         standName ? standName.trim() : null,
         phone ? phone.trim() : null,
         origin ? origin.trim() : 'KAIL Agnia Care',
+        userRole === 'ADMIN' ? null : eventId,
         userRole,
         1,
         now,
         now,
       ]
     );
+
+    if (userRole !== 'ADMIN') {
+      await execute(
+        `INSERT IGNORE INTO event_participants (userId, eventId, createdAt) VALUES (?, ?, ?)`,
+        [id, eventId, now]
+      );
+    }
 
     const created = await queryOne(
       'SELECT id, username, name, standName, phone, origin, role, isTempPassword, createdAt FROM users WHERE id = ?',

@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { toast } from 'react-hot-toast';
-import { FileSpreadsheet, FileText, Send } from 'lucide-react';
+import { FileSpreadsheet, FileText, Send, GraduationCap, UserPlus, Search } from 'lucide-react';
 import { addDaysToDateStr, formatDateIndo } from '@/lib/event-days';
 
 interface AdminReportsPanelProps {
@@ -21,14 +21,20 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
   const [bookings, setBookings] = useState<any[]>([]);
   const [omsets, setOmsets] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [alumniList, setAlumniList] = useState<any[]>([]);
+  const [alumniEvents, setAlumniEvents] = useState<any[]>([]);
+  const [alumniSearch, setAlumniSearch] = useState('');
+  const [alumniEditionFilter, setAlumniEditionFilter] = useState('all');
+  const [enrollingId, setEnrollingId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
-      const [evRes, bkRes, omRes, usRes] = await Promise.all([
+      const [evRes, bkRes, omRes, usRes, alRes] = await Promise.all([
         fetch('/api/events'),
         fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/omset', { headers: { Authorization: `Bearer ${token}` } }),
         fetch('/api/users', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/users?scope=alumni', { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       if (evRes.ok) {
@@ -42,6 +48,11 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
         setOmsets(omData.omsets || []);
       }
       if (usRes.ok) setUsers(await usRes.json());
+      if (alRes.ok) {
+        const alData = await alRes.json();
+        setAlumniList(Array.isArray(alData.alumni) ? alData.alumni : []);
+        setAlumniEvents(Array.isArray(alData.events) ? alData.events : []);
+      }
     } catch (err) {
       console.error(err);
     }
@@ -205,24 +216,98 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
     const ws2 = XLSX.utils.json_to_sheet(omsetExcel);
     XLSX.utils.book_append_sheet(wb, ws2, 'Omset Harian');
 
-    const alumniRows = users
-      .filter((u) => u.role !== 'ADMIN')
-      .map((u, idx) => ({
-        No: idx + 1,
-        Username: u.username,
-        'Nama Pemilik': u.name,
-        'Nama Stand': u.standName || '-',
-        'No HP': u.phone || '-',
-        'Asal / Keterangan': u.origin || '-',
-        'Jumlah Stand': u.boothCount || 0,
-        'Total Omset (Rp)': Number(u.totalOmset || 0),
-      }));
+    const alumniRows =
+      alumniList.length > 0
+        ? buildAlumniExportRows(alumniList)
+        : users
+            .filter((u) => u.role !== 'ADMIN')
+            .map((u, idx) => ({
+              No: idx + 1,
+              Username: u.username,
+              'Nama Pemilik': u.name,
+              'Nama Stand': u.standName || '-',
+              'No HP': u.phone || '-',
+              'Asal / Keterangan': u.origin || '-',
+              'Jumlah Stand': u.boothCount || 0,
+              'Total Omset (Rp)': Number(u.totalOmset || 0),
+            }));
     const ws3 = XLSX.utils.json_to_sheet(alumniRows);
     XLSX.utils.book_append_sheet(wb, ws3, 'Database Alumni Tenant');
 
     const safeFileName = eventName.replace(/[^a-zA-Z0-9-_]+/g, '_');
     XLSX.writeFile(wb, `Laporan_Bazar_${safeFileName}.xlsx`);
     toast.success('File Excel berhasil diunduh!');
+  };
+
+  const filteredAlumni = alumniList.filter((a) => {
+    const q = alumniSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (a.name || '').toLowerCase().includes(q) ||
+      (a.standName || '').toLowerCase().includes(q) ||
+      (a.username || '').toLowerCase().includes(q) ||
+      (a.origin || '').toLowerCase().includes(q) ||
+      (a.history || []).some(
+        (h: any) =>
+          (h.eventName || '').toLowerCase().includes(q) ||
+          (h.standCodes || []).join(' ').toLowerCase().includes(q)
+      );
+
+    const matchesEdition =
+      alumniEditionFilter === 'all' ||
+      (a.history || []).some((h: any) => h.eventId === alumniEditionFilter);
+
+    return matchesSearch && matchesEdition;
+  });
+
+  const buildAlumniExportRows = (list: any[]) =>
+    list.map((a, idx) => ({
+      No: idx + 1,
+      Username: a.username,
+      'Nama Stand': a.standName || '-',
+      Pemilik: a.name,
+      Asal: a.origin || '-',
+      'No HP': a.phone || '-',
+      'Riwayat Edisi & Stand': (a.history || [])
+        .map(
+          (h: any) =>
+            `${h.eventName}${h.standCodes?.length ? ` (Stand ${h.standCodes.join(', ')})` : ''} [Omset Rp ${Number(h.totalOmset || 0).toLocaleString('id-ID')}]`
+        )
+        .join(' | '),
+      'Jumlah Edisi': (a.history || []).length,
+      'Total Omset Lintas Edisi (Rp)': Number(a.totalAllOmset || 0),
+    }));
+
+  const handleExportAlumniExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const rows = buildAlumniExportRows(filteredAlumni);
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Alumni');
+    XLSX.writeFile(wb, `Direktori_Alumni_Qini_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast.success('File Excel Alumni berhasil diunduh!');
+  };
+
+  const handleEnrollAlumni = async (userId: string, label: string) => {
+    if (!token || enrollingId) return;
+    setEnrollingId(userId);
+    try {
+      const res = await fetch('/api/users/enroll', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengikutkan alumni');
+      toast.success(`${label} ditambahkan ke peserta ${data.eventName}!`);
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setEnrollingId(null);
+    }
   };
 
   const handleExportPDF = () => {
@@ -430,6 +515,139 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
                     </td>
                     <td className="py-2.5 px-2 text-right font-extrabold tabular-nums text-[#0A6B49]">
                       Rp {r.total.toLocaleString('id-ID')}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Direktori & Riwayat Alumni Lintas Edisi */}
+      <div className="fresh-card p-4.5 grid gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E3E8E4] pb-3">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="h-5 w-5 text-[#0B2B24]" />
+            <div>
+              <h3 className="text-base font-extrabold text-[#0E1F1A]">
+                Direktori &amp; Riwayat Alumni Lintas Edisi ({filteredAlumni.length})
+              </h3>
+              <p className="text-xs text-[#66746E]">
+                Histori semua tenant dari seluruh edisi Qini Nasional beserta nomor stand &amp; total
+                omsetnya.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportAlumniExcel}
+            className="min-h-[40px] px-4 rounded-2xl bg-[#10B981] hover:bg-[#0B8F63] text-[#04281e] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Export Alumni (.xlsx)
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-[#66746E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Cari alumni, nama stand, edisi, atau nomor tenda..."
+              value={alumniSearch}
+              onChange={(e) => setAlumniSearch(e.target.value)}
+              className="fresh-field pl-9"
+            />
+          </div>
+          <select
+            value={alumniEditionFilter}
+            onChange={(e) => setAlumniEditionFilter(e.target.value)}
+            className="fresh-field sm:w-64 font-bold"
+          >
+            <option value="all">Semua Edisi ({alumniList.length} alumni)</option>
+            {alumniEvents.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                Pernah ikut: {ev.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead>
+              <tr className="border-b border-[#E3E8E4] text-[11px] uppercase tracking-wider text-[#66746E]">
+                <th className="py-2.5 px-2">Alumni / Stand</th>
+                <th className="py-2.5 px-2">Kontak &amp; Asal</th>
+                <th className="py-2.5 px-2">Riwayat Edisi &amp; Tenda</th>
+                <th className="py-2.5 px-2 text-right">Total Omset</th>
+                <th className="py-2.5 px-2 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EEF2EF]">
+              {filteredAlumni.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-[#66746E] text-xs">
+                    Belum ada data alumni yang cocok.
+                  </td>
+                </tr>
+              ) : (
+                filteredAlumni.map((a) => (
+                  <tr key={a.id} className="hover:bg-[#F6F8F6]/70">
+                    <td className="py-2.5 px-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-[#EEF2EF] border border-[#E3E8E4] overflow-hidden grid place-items-center font-extrabold text-xs text-[#0B2B24] shrink-0">
+                          {a.avatarUrl ? (
+                            <img src={a.avatarUrl} alt={a.name} className="w-full h-full object-cover" />
+                          ) : (
+                            (a.name || a.username || 'A').charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        <div>
+                          <div className="font-bold text-[#0E1F1A]">{a.standName || a.name}</div>
+                          <div className="text-xs text-[#66746E]">
+                            {a.name} · <span className="font-mono">@{a.username}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2 text-xs text-[#66746E]">
+                      <div>{a.origin || '-'}</div>
+                      <div>{a.phone || '-'}</div>
+                    </td>
+                    <td className="py-2.5 px-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(a.history || []).map((h: any) => (
+                          <span
+                            key={h.eventId}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#EEF2EF] text-[#0E1F1A] text-[11px] font-bold"
+                          >
+                            {h.eventName}
+                            {h.standCodes?.length > 0 && (
+                              <span className="text-[#0B8F63]">· Stand {h.standCodes.join(', ')}</span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-extrabold tabular-nums text-[#0A6B49]">
+                      Rp {Number(a.totalAllOmset || 0).toLocaleString('id-ID')}
+                    </td>
+                    <td className="py-2.5 px-2 text-right">
+                      {a.isInActiveEvent ? (
+                        <span className="fresh-pill fresh-pill-ok text-[11px]!">Aktif di Edisi Ini</span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={enrollingId === a.id}
+                          onClick={() => handleEnrollAlumni(a.id, a.standName || a.name)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] text-xs font-bold text-[#1E40AF] cursor-pointer disabled:opacity-50"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          {enrollingId === a.id ? 'Menambah...' : 'Ikutkan ke Edisi Ini'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

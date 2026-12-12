@@ -133,6 +133,11 @@ export async function POST(req: Request) {
         [user.id, ownerDisplayName, now, boothId]
       );
 
+      await conn.execute(
+        `INSERT IGNORE INTO event_participants (userId, eventId, createdAt) VALUES (?, ?, ?)`,
+        [user.id, eventId, now]
+      );
+
       await conn.commit();
 
       bookingResult = {
