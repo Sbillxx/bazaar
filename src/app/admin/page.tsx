@@ -274,7 +274,9 @@ export default function AdminEditorPage() {
       setLocalBooths((prev) =>
         prev.some((b) => b.id === createdBooth.id)
           ? prev
-          : [...prev, createdBooth].sort((a, b) => a.name.localeCompare(b.name))
+          : [...prev, createdBooth].sort((a, b) =>
+              a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+            )
       );
       setSelectedBoothId(createdBooth.id);
     } else {

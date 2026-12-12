@@ -75,6 +75,13 @@ export async function GET() {
       };
     });
 
+    resolved.sort((a: any, b: any) =>
+      String(a.name).localeCompare(String(b.name), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
+
     return NextResponse.json(resolved);
   } catch (error: any) {
     console.error('Get all booths error:', error);
