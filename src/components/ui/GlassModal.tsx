@@ -37,17 +37,18 @@ export default function GlassModal({ isOpen, onClose, title, children }: GlassMo
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
             onClick={onClose}
-            className="absolute inset-0 bg-[#081410]/55 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-[#081410]/55 will-change-[opacity]"
           />
 
           {/* Bottom-sheet on mobile, centered card on desktop */}
           <motion.div
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 360 }}
-            className="relative w-full max-w-[520px] bg-white rounded-t-[28px] sm:rounded-[28px] px-5 pt-3.5 pb-6 sm:p-6 shadow-2xl z-10 border border-[#E3E8E4] max-h-[90vh] overflow-y-auto"
+            exit={{ opacity: 0, y: 20 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full max-w-[520px] bg-white rounded-t-[28px] sm:rounded-[28px] px-5 pt-3.5 pb-6 sm:p-6 shadow-lg sm:shadow-2xl z-10 border border-[#E3E8E4] max-h-[90vh] overflow-y-auto will-change-transform"
           >
             {/* Mobile grab bar */}
             <div className="w-11 h-1.5 rounded-full bg-[#D9DFDB] mx-auto mb-3.5 sm:hidden" />

@@ -22,7 +22,7 @@ export default function ZoomControls() {
   };
 
   return (
-    <div className="absolute left-3.5 bottom-3.5 z-20 flex items-center gap-1 bg-white/95 border border-[#E3E8E4] backdrop-blur-md rounded-[18px] p-1.5 shadow-[0_6px_16px_rgba(14,31,26,0.14)]">
+    <div className="absolute left-3.5 bottom-3.5 z-20 flex items-center gap-1 bg-white/95 border border-[#E3E8E4] rounded-[18px] p-1.5 shadow-[0_6px_16px_rgba(14,31,26,0.14)]">
       <button
         type="button"
         onClick={handleZoomIn}
