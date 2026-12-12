@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { toast } from 'react-hot-toast';
 import { FileSpreadsheet, FileText, Send, GraduationCap, UserPlus, Search } from 'lucide-react';
 import { addDaysToDateStr, formatDateIndo } from '@/lib/event-days';
+import { exportStyledWorkbook } from '@/lib/excel-export';
 
 interface AdminReportsPanelProps {
   token: string;
@@ -181,62 +181,132 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
   };
 
   const handleExportExcel = () => {
-    const wb = XLSX.utils.book_new();
-
     const financeRows = bookings.map((b, idx) => ({
-      No: idx + 1,
-      Stand: b.booth?.name || '-',
-      Kategori: b.booth?.category || '-',
-      Tenant: b.user?.standName || b.user?.name || '-',
-      Pemilik: b.user?.name || '-',
-      Username: b.user?.username || '-',
-      Produk: b.products || '-',
-      Status: b.status?.toUpperCase(),
-      Metode: b.paymentMethod || '-',
-      'Harga Sewa (Rp)': Number(b.price || 0),
-      'DP (Rp)': Number(b.dpAmount || 0),
-      'Total Dibayar (Rp)': Number(b.paidAmount || 0),
-      'Refund (Rp)': Number(b.refundAmount || 0),
-      'Check-in': b.checkedInAt ? new Date(b.checkedInAt).toLocaleString('id-ID') : 'Belum',
+      no: idx + 1,
+      stand: b.booth?.name || '-',
+      category: b.booth?.category || '-',
+      tenant: b.user?.standName || b.user?.name || '-',
+      owner: b.user?.name || '-',
+      username: b.user?.username || '-',
+      products: b.products || '-',
+      status: b.status?.toUpperCase() || '-',
+      method: b.paymentMethod || '-',
+      price: Number(b.price || 0),
+      dp: Number(b.dpAmount || 0),
+      paid: Number(b.paidAmount || 0),
+      refund: Number(b.refundAmount || 0),
+      checkin: b.checkedInAt ? new Date(b.checkedInAt).toLocaleString('id-ID') : 'Belum',
     }));
-    const ws1 = XLSX.utils.json_to_sheet(financeRows);
-    XLSX.utils.book_append_sheet(wb, ws1, 'Keuangan & Stand');
 
-    const omsetExcel = omsetSummaryRows.map((r, idx) => ({
-      No: idx + 1,
-      'Nama Stand': r.standName,
-      Pemilik: r.name,
-      Asal: r.origin,
-      'Hari 1 - Kamis (Rp)': r.d1,
-      "Hari 2 - Jum'at (Rp)": r.d2,
-      'Hari 3 - Sabtu (Rp)': r.d3,
-      'Hari 4 - Minggu (Rp)': r.d4,
-      'Total Omset (Rp)': r.total,
+    const omsetRows = omsetSummaryRows.map((r, idx) => ({
+      no: idx + 1,
+      standName: r.standName,
+      name: r.name,
+      origin: r.origin,
+      d1: r.d1,
+      d2: r.d2,
+      d3: r.d3,
+      d4: r.d4,
+      total: r.total,
     }));
-    const ws2 = XLSX.utils.json_to_sheet(omsetExcel);
-    XLSX.utils.book_append_sheet(wb, ws2, 'Omset Harian');
 
-    const alumniRows =
+    const alumniData =
       alumniList.length > 0
         ? buildAlumniExportRows(alumniList)
         : users
             .filter((u) => u.role !== 'ADMIN')
             .map((u, idx) => ({
-              No: idx + 1,
-              Username: u.username,
-              'Nama Pemilik': u.name,
-              'Nama Stand': u.standName || '-',
-              'No HP': u.phone || '-',
-              'Asal / Keterangan': u.origin || '-',
-              'Jumlah Stand': u.boothCount || 0,
-              'Total Omset (Rp)': Number(u.totalOmset || 0),
+              no: idx + 1,
+              username: u.username,
+              standName: u.standName || '-',
+              owner: u.name,
+              origin: u.origin || '-',
+              phone: u.phone || '-',
+              history: eventName,
+              editionCount: 1,
+              totalAllOmset: Number(u.totalOmset || 0),
             }));
-    const ws3 = XLSX.utils.json_to_sheet(alumniRows);
-    XLSX.utils.book_append_sheet(wb, ws3, 'Database Alumni Tenant');
 
     const safeFileName = eventName.replace(/[^a-zA-Z0-9-_]+/g, '_');
-    XLSX.writeFile(wb, `Laporan_Bazar_${safeFileName}.xlsx`);
-    toast.success('File Excel berhasil diunduh!');
+    exportStyledWorkbook(`Laporan_Bazar_${safeFileName}.xlsx`, [
+      {
+        sheetName: 'Keuangan & Stand',
+        title: `LAPORAN KEUANGAN & STAND — ${eventName.toUpperCase()}`,
+        columns: [
+          { key: 'no', header: 'No', align: 'center', minWidth: 6 },
+          { key: 'stand', header: 'Stand', align: 'center', minWidth: 9 },
+          { key: 'category', header: 'Kategori', minWidth: 14 },
+          { key: 'tenant', header: 'Nama Stand / Tenant', minWidth: 20 },
+          { key: 'owner', header: 'Pemilik', minWidth: 16 },
+          { key: 'username', header: 'Username', minWidth: 14 },
+          { key: 'products', header: 'Produk', minWidth: 18 },
+          { key: 'status', header: 'Status', align: 'center', minWidth: 11 },
+          { key: 'method', header: 'Metode', align: 'center', minWidth: 10 },
+          { key: 'price', header: 'Harga Sewa (Rp)', isCurrency: true, minWidth: 16 },
+          { key: 'dp', header: 'DP (Rp)', isCurrency: true, minWidth: 14 },
+          { key: 'paid', header: 'Total Dibayar (Rp)', isCurrency: true, minWidth: 18 },
+          { key: 'refund', header: 'Refund (Rp)', isCurrency: true, minWidth: 14 },
+          { key: 'checkin', header: 'Check-in', minWidth: 18 },
+        ],
+        rows: financeRows,
+        summaryRow: {
+          no: '',
+          stand: 'TOTAL',
+          price: financeRows.reduce((s, r) => s + r.price, 0),
+          dp: financeRows.reduce((s, r) => s + r.dp, 0),
+          paid: financeRows.reduce((s, r) => s + r.paid, 0),
+          refund: financeRows.reduce((s, r) => s + r.refund, 0),
+        },
+      },
+      {
+        sheetName: 'Omset Harian',
+        title: `REKAP OMSET HARIAN TENANT — ${eventName.toUpperCase()}`,
+        columns: [
+          { key: 'no', header: 'No', align: 'center', minWidth: 6 },
+          { key: 'standName', header: 'Nama Stand', minWidth: 22 },
+          { key: 'name', header: 'Pemilik', minWidth: 16 },
+          { key: 'origin', header: 'Asal', minWidth: 18 },
+          { key: 'd1', header: 'Hari 1 - Kamis (Rp)', isCurrency: true, minWidth: 18 },
+          { key: 'd2', header: "Hari 2 - Jum'at (Rp)", isCurrency: true, minWidth: 18 },
+          { key: 'd3', header: 'Hari 3 - Sabtu (Rp)', isCurrency: true, minWidth: 18 },
+          { key: 'd4', header: 'Hari 4 - Minggu (Rp)', isCurrency: true, minWidth: 18 },
+          { key: 'total', header: 'Total Omset (Rp)', isCurrency: true, minWidth: 20 },
+        ],
+        rows: omsetRows,
+        summaryRow: {
+          no: '',
+          standName: 'GRAND TOTAL OMSET',
+          d1: omsetRows.reduce((s, r) => s + r.d1, 0),
+          d2: omsetRows.reduce((s, r) => s + r.d2, 0),
+          d3: omsetRows.reduce((s, r) => s + r.d3, 0),
+          d4: omsetRows.reduce((s, r) => s + r.d4, 0),
+          total: grandTotalOmset,
+        },
+      },
+      {
+        sheetName: 'Database Alumni Tenant',
+        title: 'DIREKTORI & RIWAYAT ALUMNI BAZAR QINI NASIONAL',
+        columns: [
+          { key: 'no', header: 'No', align: 'center', minWidth: 6 },
+          { key: 'username', header: 'Username', minWidth: 14 },
+          { key: 'standName', header: 'Nama Stand', minWidth: 20 },
+          { key: 'owner', header: 'Pemilik', minWidth: 16 },
+          { key: 'origin', header: 'Asal / Keterangan', minWidth: 18 },
+          { key: 'phone', header: 'No HP / WhatsApp', minWidth: 16 },
+          { key: 'history', header: 'Riwayat Edisi & Stand', minWidth: 34, maxWidth: 60 },
+          { key: 'editionCount', header: 'Jml Edisi', align: 'center', minWidth: 11 },
+          { key: 'totalAllOmset', header: 'Total Omset Lintas Edisi (Rp)', isCurrency: true, minWidth: 24 },
+        ],
+        rows: alumniData,
+        summaryRow: {
+          no: '',
+          username: 'TOTAL',
+          standName: `${alumniData.length} Alumni`,
+          totalAllOmset: alumniData.reduce((s, r) => s + Number(r.totalAllOmset || 0), 0),
+        },
+      },
+    ]);
+    toast.success('File Excel LPJ rapi berhasil diunduh!');
   };
 
   const filteredAlumni = alumniList.filter((a) => {
@@ -262,29 +332,50 @@ export default function AdminReportsPanel({ token }: AdminReportsPanelProps) {
 
   const buildAlumniExportRows = (list: any[]) =>
     list.map((a, idx) => ({
-      No: idx + 1,
-      Username: a.username,
-      'Nama Stand': a.standName || '-',
-      Pemilik: a.name,
-      Asal: a.origin || '-',
-      'No HP': a.phone || '-',
-      'Riwayat Edisi & Stand': (a.history || [])
+      no: idx + 1,
+      username: a.username,
+      standName: a.standName || '-',
+      owner: a.name,
+      origin: a.origin || '-',
+      phone: a.phone || '-',
+      history: (a.history || [])
         .map(
           (h: any) =>
             `${h.eventName}${h.standCodes?.length ? ` (Stand ${h.standCodes.join(', ')})` : ''} [Omset Rp ${Number(h.totalOmset || 0).toLocaleString('id-ID')}]`
         )
         .join(' | '),
-      'Jumlah Edisi': (a.history || []).length,
-      'Total Omset Lintas Edisi (Rp)': Number(a.totalAllOmset || 0),
+      editionCount: (a.history || []).length,
+      totalAllOmset: Number(a.totalAllOmset || 0),
     }));
 
   const handleExportAlumniExcel = () => {
-    const wb = XLSX.utils.book_new();
     const rows = buildAlumniExportRows(filteredAlumni);
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Alumni');
-    XLSX.writeFile(wb, `Direktori_Alumni_Qini_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast.success('File Excel Alumni berhasil diunduh!');
+    exportStyledWorkbook(`Direktori_Alumni_Qini_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      {
+        sheetName: 'Riwayat Alumni',
+        title: 'DIREKTORI & RIWAYAT ALUMNI BAZAR QINI NASIONAL',
+        subtitle: `Total: ${rows.length} Alumni · Diekspor pada ${new Date().toLocaleString('id-ID')} · Agnia Care Idrisiyyah`,
+        columns: [
+          { key: 'no', header: 'No', align: 'center', minWidth: 6 },
+          { key: 'username', header: 'Username', minWidth: 14 },
+          { key: 'standName', header: 'Nama Stand', minWidth: 20 },
+          { key: 'owner', header: 'Pemilik', minWidth: 16 },
+          { key: 'origin', header: 'Asal / Keterangan', minWidth: 18 },
+          { key: 'phone', header: 'No HP / WhatsApp', minWidth: 16 },
+          { key: 'history', header: 'Riwayat Edisi & Stand', minWidth: 34, maxWidth: 60 },
+          { key: 'editionCount', header: 'Jumlah Edisi', align: 'center', minWidth: 13 },
+          { key: 'totalAllOmset', header: 'Total Omset Lintas Edisi (Rp)', isCurrency: true, minWidth: 26 },
+        ],
+        rows,
+        summaryRow: {
+          no: '',
+          username: 'TOTAL',
+          standName: `${rows.length} Alumni`,
+          totalAllOmset: rows.reduce((s, r) => s + Number(r.totalAllOmset || 0), 0),
+        },
+      },
+    ]);
+    toast.success('File Excel Alumni rapi berhasil diunduh!');
   };
 
   const handleEnrollAlumni = async (userId: string, label: string) => {
