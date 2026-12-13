@@ -19,6 +19,25 @@ function getTodayWibHhMm(): string {
 const getBridgeUrl = () => (process.env.WA_BRIDGE_URL || '').replace(/\/+$/, '');
 const getBridgeSecret = () => process.env.WA_BRIDGE_SECRET || 'bazaar-wa-local-secret';
 
+function normalizeTimerKey(raw?: string): string {
+  const k = String(raw || '').trim().toLowerCase();
+  return k === 'omzet' ? 'omset' : k;
+}
+
+async function ensureWhatsappTimerColumn() {
+  try {
+    const cols: any = await query('SHOW COLUMNS FROM telegram_timer_configs');
+    const colSet = new Set((cols || []).map((c: any) => c.Field));
+    if (!colSet.has('lastSentWaKey')) {
+      await execute(
+        `ALTER TABLE telegram_timer_configs ADD COLUMN lastSentWaKey VARCHAR(30) NULL AFTER lastSentKey`
+      );
+    }
+  } catch {
+    // ignore
+  }
+}
+
 async function ensureWhatsappWatchersTable() {
   await execute(`
     CREATE TABLE IF NOT EXISTS whatsapp_watchers (
@@ -452,23 +471,29 @@ export async function handleIncomingWhatsappMessage(params: {
 
   if (cmd === '/settimer') {
     const parts = text.split(/\s+/);
-    const key = (parts[1] || '').toLowerCase();
-    const rawTimes = parts.slice(2);
+    const key = normalizeTimerKey(parts[1]);
+    const rawTimes = parts.slice(2).join(',');
 
-    if (!['kebersihan', 'omset'].includes(key) || rawTimes.length === 0) {
+    if (!['kebersihan', 'omset'].includes(key) || !rawTimes) {
       return `⚠️ Format salah.\nGunakan: \`/settimer kebersihan 16:30\` atau \`/settimer omset 21:00\``;
     }
 
-    const validTimes: string[] = [];
-    for (const rt of rawTimes) {
-      const m = rt.match(/^(\d{1,2}):(\d{2})$/);
-      if (!m) continue;
-      const hh = parseInt(m[1], 10);
-      const mm = parseInt(m[2], 10);
-      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-        validTimes.push(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
-      }
-    }
+    const validTimes = Array.from(
+      new Set(
+        rawTimes
+          .split(/[\s,]+/)
+          .map((rt) => {
+            const m = rt.trim().replace('.', ':').match(/^(\d{1,2}):(\d{2})$/);
+            if (!m) return '';
+            const hh = parseInt(m[1], 10);
+            const mm = parseInt(m[2], 10);
+            if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return '';
+            return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          })
+          .filter(Boolean)
+      )
+    ).sort();
+
     if (validTimes.length === 0) {
       return `⚠️ Jam tidak valid. Gunakan format 24 jam (00:00 - 23:59).`;
     }
@@ -481,11 +506,11 @@ export async function handleIncomingWhatsappMessage(params: {
   }
 
   if (cmd === '/setteks') {
-    const match = text.match(/^\/setteks\s+(kebersihan|omset)\s+([\s\S]+)$/i);
+    const match = text.match(/^\/setteks\s+(kebersihan|omset|omzet)\s+([\s\S]+)$/i);
     if (!match) {
       return `⚠️ Format salah.\nGunakan: \`/setteks kebersihan Isi pesan baru...\` atau \`/setteks omset Isi pesan baru...\``;
     }
-    const key = match[1].toLowerCase();
+    const key = normalizeTimerKey(match[1]);
     const newMsg = match[2].trim();
 
     await execute(
@@ -497,7 +522,7 @@ export async function handleIncomingWhatsappMessage(params: {
 
   if (cmd === '/timer_on' || cmd === '/timer_off') {
     const parts = text.split(/\s+/);
-    const key = (parts[1] || '').toLowerCase();
+    const key = normalizeTimerKey(parts[1]);
     if (!['kebersihan', 'omset'].includes(key)) {
       return `⚠️ Sebutkan nama timer.\nContoh: \`${cmd} kebersihan\` atau \`${cmd} omset\``;
     }
@@ -511,7 +536,7 @@ export async function handleIncomingWhatsappMessage(params: {
 
   if (cmd === '/timer_mode') {
     const parts = text.split(/\s+/);
-    const key = (parts[1] || '').toLowerCase();
+    const key = normalizeTimerKey(parts[1]);
     const rawMode = (parts[2] || '').toLowerCase();
     if (!['kebersihan', 'omset'].includes(key) || !['event', 'harian', 'daily'].includes(rawMode)) {
       return `⚠️ Format salah.\nContoh: \`/timer_mode omset event\` (khusus hari H) atau \`/timer_mode omset harian\``;
@@ -526,7 +551,7 @@ export async function handleIncomingWhatsappMessage(params: {
 
   if (cmd === '/testtimer') {
     const parts = text.split(/\s+/);
-    const key = (parts[1] || 'kebersihan').toLowerCase();
+    const key = normalizeTimerKey(parts[1] || 'kebersihan');
     if (!['kebersihan', 'omset'].includes(key)) {
       return `⚠️ Pilih \`/testtimer kebersihan\` atau \`/testtimer omset\`.`;
     }
@@ -555,6 +580,7 @@ export async function checkAndSendScheduledTimersWA() {
   if (!getBridgeUrl()) return;
 
   try {
+    await ensureWhatsappTimerColumn();
     const configs = await query('SELECT * FROM telegram_timer_configs WHERE enabled = 1');
     if (!configs || configs.length === 0) return;
 
@@ -574,7 +600,7 @@ export async function checkAndSendScheduledTimersWA() {
       }
 
       if (!times.includes(nowHhMm)) continue;
-      if (cfg.lastSentKey === currentKey) continue;
+      if (cfg.lastSentWaKey === currentKey) continue;
 
       let currentDay: number | null = null;
       if (cfg.onlyEventDays) {
@@ -587,6 +613,12 @@ export async function checkAndSendScheduledTimersWA() {
         );
         if (!currentDay) continue;
       }
+
+      const updateRes: any = await execute(
+        `UPDATE telegram_timer_configs SET lastSentWaKey = ? WHERE id = ? AND (lastSentWaKey IS NULL OR lastSentWaKey != ?)`,
+        [currentKey, cfg.id, currentKey]
+      );
+      if (updateRes?.affectedRows === 0) continue;
 
       if (cfg.id === 'omset') {
         const rekap = await buildWhatsappOmsetReminderMessage(currentDay || undefined);

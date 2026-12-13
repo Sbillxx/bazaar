@@ -7,6 +7,8 @@ import {
   getTodayWibDateStr,
 } from '@/lib/event-days';
 
+import { checkAndSendScheduledTimersWA } from '@/lib/whatsapp-bot';
+
 const globalForBot = globalThis as unknown as {
   telegramBotStarted?: boolean;
 };
@@ -585,10 +587,12 @@ export function startTelegramBotWatcher() {
     checkAndSendDailyOmsetReminder();
   }, 5 * 60 * 1000);
 
-  // Check custom multi-time Kebersihan & Omset timers every 20 seconds
+  // Check custom multi-time Kebersihan & Omset timers every 20 seconds (Telegram + WhatsApp)
   checkAndSendScheduledTimers();
+  checkAndSendScheduledTimersWA();
   setInterval(() => {
     checkAndSendScheduledTimers();
+    checkAndSendScheduledTimersWA();
   }, 20 * 1000);
 
   const poll = async () => {
