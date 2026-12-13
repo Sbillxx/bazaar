@@ -1,9 +1,16 @@
+import dns from 'dns';
+import net from 'net';
 import { createServer } from 'http';
 import { parse } from 'url';
 import next from 'next';
 import { Server as SocketIOServer } from 'socket.io';
 import dotenv from 'dotenv';
 import { startTelegramBotWatcher } from './src/lib/telegram-bot';
+
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 dotenv.config();
 

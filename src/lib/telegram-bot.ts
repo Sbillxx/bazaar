@@ -1,4 +1,11 @@
+import dns from 'dns';
+import net from 'net';
 import { query, queryOne, execute } from '@/lib/db';
+
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 import {
   EVENT_DAYS,
   formatDateIndo,
@@ -603,6 +610,19 @@ export function startTelegramBotWatcher() {
   }, 20 * 1000);
 
   const poll = async () => {
+    try {
+      const infoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
+      const infoData: any = await infoRes.json().catch(() => null);
+      if (infoData?.ok && infoData?.result?.url) {
+        console.log(
+          `[TelegramBot] Webhook aktif (${infoData.result.url}) — long polling dilewati.`
+        );
+        return;
+      }
+    } catch {
+      // continue to polling fallback if getWebhookInfo fails
+    }
+
     while (true) {
       try {
         const res = await fetch(
