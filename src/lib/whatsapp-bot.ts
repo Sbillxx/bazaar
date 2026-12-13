@@ -18,6 +18,8 @@ function getTodayWibHhMm(): string {
 
 const getBridgeUrl = () => (process.env.WA_BRIDGE_URL || '').replace(/\/+$/, '');
 const getBridgeSecret = () => process.env.WA_BRIDGE_SECRET || 'bazaar-wa-local-secret';
+export const isWaBotEnabled = () =>
+  process.env.ENABLE_WA_BOT === 'true' && Boolean(getBridgeUrl());
 
 function normalizeTimerKey(raw?: string): string {
   const k = String(raw || '').trim().toLowerCase();
@@ -61,8 +63,8 @@ async function ensureWhatsappWatchersTable() {
 }
 
 export async function sendWhatsappMessage(jid: string, text: string): Promise<boolean> {
+  if (!isWaBotEnabled() || !jid) return false;
   const bridgeUrl = getBridgeUrl();
-  if (!bridgeUrl || !jid) return false;
 
   try {
     const res = await fetch(`${bridgeUrl}/send`, {
@@ -89,7 +91,7 @@ export async function broadcastWhatsappToWatchers(
   text: string,
   targetType: 'all' | 'group' | 'banner' = 'all'
 ) {
-  if (!getBridgeUrl()) return;
+  if (!isWaBotEnabled()) return;
   try {
     await ensureWhatsappWatchersTable();
     let sql = 'SELECT jid FROM whatsapp_watchers';
@@ -202,7 +204,7 @@ export async function notifyWhatsappBookingChange(params: {
   ownerName: string;
   action: 'dp' | 'lunas' | 'cancelled';
 }) {
-  if (!getBridgeUrl()) return;
+  if (!isWaBotEnabled()) return;
   const code = params.standCode;
   const name = params.standName || params.ownerName;
 
@@ -243,7 +245,7 @@ export async function notifyWhatsappStandNameChange(params: {
   newStandName: string;
   ownerName: string;
 }) {
-  if (!getBridgeUrl()) return;
+  if (!isWaBotEnabled()) return;
   const activeEvent = await queryOne('SELECT id FROM events WHERE isActive = 1 LIMIT 1');
   const eventId = activeEvent?.id || 'qini-164';
 
@@ -403,6 +405,7 @@ export async function handleIncomingWhatsappMessage(params: {
   text: string;
   title?: string;
 }): Promise<string | null> {
+  if (!isWaBotEnabled()) return null;
   const jid = String(params.jid || '').trim();
   const text = String(params.text || '').trim();
   if (!jid || !text || !text.startsWith('/')) return null;
@@ -577,7 +580,7 @@ export async function handleIncomingWhatsappMessage(params: {
 }
 
 export async function checkAndSendScheduledTimersWA() {
-  if (!getBridgeUrl()) return;
+  if (!isWaBotEnabled()) return;
 
   try {
     await ensureWhatsappTimerColumn();

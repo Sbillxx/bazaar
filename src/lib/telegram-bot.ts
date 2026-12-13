@@ -14,6 +14,9 @@ const globalForBot = globalThis as unknown as {
 };
 
 function getToken(): string | null {
+  if (process.env.ENABLE_TELEGRAM_BOT === 'false') {
+    return null;
+  }
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   return token && token.length > 10 ? token : null;
 }
@@ -569,14 +572,20 @@ export async function handleIncomingMessage(msg: any) {
 
 export function startTelegramBotWatcher() {
   if (globalForBot.telegramBotStarted) return;
+  globalForBot.telegramBotStarted = true;
+
+  // Always run WhatsApp scheduled timer check every 20 seconds
+  checkAndSendScheduledTimersWA();
+  setInterval(() => {
+    checkAndSendScheduledTimersWA();
+  }, 20 * 1000);
 
   const token = getToken();
   if (!token) {
-    console.log('[TelegramBot] TELEGRAM_BOT_TOKEN belum diisi di .env — bot watcher tidak dijalankan.');
+    console.log('[TelegramBot] Telegram bot dinonaktifkan — hanya timer WhatsApp yang aktif.');
     return;
   }
 
-  globalForBot.telegramBotStarted = true;
   console.log('[TelegramBot] Memulai Telegram Logistik Watcher (Long Polling)...');
 
   let offset = 0;
@@ -587,12 +596,10 @@ export function startTelegramBotWatcher() {
     checkAndSendDailyOmsetReminder();
   }, 5 * 60 * 1000);
 
-  // Check custom multi-time Kebersihan & Omset timers every 20 seconds (Telegram + WhatsApp)
+  // Check custom multi-time Kebersihan & Omset timers every 20 seconds (Telegram)
   checkAndSendScheduledTimers();
-  checkAndSendScheduledTimersWA();
   setInterval(() => {
     checkAndSendScheduledTimers();
-    checkAndSendScheduledTimersWA();
   }, 20 * 1000);
 
   const poll = async () => {

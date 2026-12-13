@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { handleIncomingWhatsappMessage } from '@/lib/whatsapp-bot';
+import { handleIncomingWhatsappMessage, isWaBotEnabled } from '@/lib/whatsapp-bot';
 
 const getBridgeSecret = () => process.env.WA_BRIDGE_SECRET || 'bazaar-wa-local-secret';
 
 export async function GET() {
   return NextResponse.json({
     ok: true,
+    enabled: isWaBotEnabled(),
     bridgeConfigured: Boolean(process.env.WA_BRIDGE_URL),
     mode: 'wa-bridge',
   });
