@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Store, Check, Eye, EyeOff, Map as MapIcon } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
+import { getAdminWaUrl } from '../../lib/admin-contact';
 
 export default function LoginPage() {
   const { login, user, loading, clearError } = useAuthStore();
@@ -15,10 +16,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
 
-  const telegramUsername = process.env.NEXT_PUBLIC_ADMIN_TELEGRAM || 'panitia_qini';
-  const telegramUrl = `https://t.me/${telegramUsername}?text=${encodeURIComponent(
+  const whatsappUrl = getAdminWaUrl(
     'Assalamualaikum Panitia Bazar Qini Nasional Pesantren Idrisiyyah (Agnia Care), saya ingin mendaftar akun tenant untuk bazar.'
-  )}`;
+  );
 
   useEffect(() => {
     if (user) {
@@ -173,7 +173,7 @@ export default function LoginPage() {
         <p className="text-center text-sm text-[#66746E] mt-1">
           Belum punya akun?{' '}
           <a
-            href={telegramUrl}
+            href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[#0B8F63] font-bold hover:underline"

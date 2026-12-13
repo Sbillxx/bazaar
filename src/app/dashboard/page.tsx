@@ -29,6 +29,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { compressAvatarFile } from '../../lib/image-compress';
+import { getAdminWaUrl } from '../../lib/admin-contact';
 import {
   EVENT_DAYS,
   formatDateIndo,
@@ -417,10 +418,9 @@ export default function TenantDashboardPage() {
       ? `Stand ${bookings.map((b) => b.booth.name).join(' & ')}`
       : 'Belum ada stand';
 
-  const telegramUsername = process.env.NEXT_PUBLIC_ADMIN_TELEGRAM || 'panitia_qini';
-  const telegramHelpUrl = `https://t.me/${telegramUsername}?text=${encodeURIComponent(
+  const telegramHelpUrl = getAdminWaUrl(
     `Assalamualaikum Panitia, saya ${displayStand} (@${user.username}) butuh bantuan.`
-  )}`;
+  );
 
   const navItems: { id: TenantView; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'Beranda', mobileLabel: 'Beranda', icon: <Home className="h-5 w-5" /> },
@@ -1295,9 +1295,9 @@ export default function TenantDashboardPage() {
               </button>
             ) : mapBooth.status === 'available' && mapBooth.assetType !== 'table' ? (
               <a
-                href={`https://t.me/${telegramUsername}?text=${encodeURIComponent(
+                href={getAdminWaUrl(
                   `Assalamualaikum Panitia, saya ${displayStand} berminat memilih tenda ${mapBooth.name}.`
-                )}`}
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full min-h-[48px] rounded-2xl bg-[#10B981] text-[#04281e] font-bold text-sm flex items-center justify-center gap-2"

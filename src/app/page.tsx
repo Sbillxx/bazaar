@@ -11,6 +11,7 @@ import GlassModal from '../components/ui/GlassModal';
 import { Toaster } from 'react-hot-toast';
 import { Check, MessageCircle, Store } from 'lucide-react';
 import Link from 'next/link';
+import { getAdminWaUrl } from '../lib/admin-contact';
 
 const InteractiveCanvas = dynamic(
   () => import('../components/canvas/InteractiveCanvas'),
@@ -212,9 +213,9 @@ export default function PublicPreviewPage() {
                   </>
                 ) : activeBooth.status === 'available' && !isTable ? (
                   <a
-                    href={`https://t.me/${process.env.NEXT_PUBLIC_ADMIN_TELEGRAM || 'panitia_qini'}?text=${encodeURIComponent(
+                    href={getAdminWaUrl(
                       `Assalamualaikum Panitia Bazar Qini Nasional, saya berminat memilih tenda ${activeBooth.name} (${activeBooth.category}).`
-                    )}`}
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full min-h-[50px] rounded-2xl bg-[#10B981] hover:bg-[#0B8F63] text-[#04281e] font-bold text-sm flex items-center justify-center gap-2 transition-colors"

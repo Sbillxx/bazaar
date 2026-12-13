@@ -12,6 +12,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
+import { getAdminWaUrl } from '../../lib/admin-contact';
 
 export default function Header() {
   const pathname = usePathname();
@@ -191,9 +192,9 @@ export default function Header() {
               </Link>
               {!isAdminRoute && (
                 <a
-                  href={`https://t.me/${process.env.NEXT_PUBLIC_ADMIN_TELEGRAM || 'panitia_qini'}?text=${encodeURIComponent(
+                  href={getAdminWaUrl(
                     'Assalamualaikum Panitia Bazar Qini Nasional Idrisiyyah, saya ingin mendaftar akun tenant.'
-                  )}`}
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-[#DDF6EA] hover:bg-[#c8f0dd] px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0A6B49] transition-colors"
