@@ -52,6 +52,9 @@ export default function AdminUsersPanel({ token }: AdminUsersPanelProps) {
       });
       if (res.ok) {
         setUsers(await res.json());
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.error || 'Gagal memuat daftar akun tenant');
       }
     } catch (err) {
       console.error(err);

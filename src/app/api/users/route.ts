@@ -28,7 +28,7 @@ async function ensureEventParticipantsTable() {
       eventId VARCHAR(64) NOT NULL,
       createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       PRIMARY KEY (userId, eventId)
-    )
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 }
 
@@ -123,6 +123,18 @@ export async function GET(req: Request) {
       });
     }
 
+    const participantRows = await query<{ userId: string }>(
+      'SELECT userId FROM event_participants WHERE eventId = ?',
+      [eventId]
+    ).catch(() => []);
+    const participantIds = (participantRows || [])
+      .map((r) => r.userId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const participantFilter =
+      participantIds.length > 0
+        ? `OR u.id IN (${participantIds.map(() => '?').join(', ')})`
+        : '';
+
     const users = await query(
       `
       SELECT
@@ -133,11 +145,11 @@ export async function GET(req: Request) {
       FROM users u
       WHERE u.role = 'ADMIN'
          OR u.registeredEventId = ?
-         OR EXISTS (SELECT 1 FROM event_participants ep WHERE ep.userId = u.id AND ep.eventId = ?)
+         ${participantFilter}
          OR EXISTS (SELECT 1 FROM bookings bk WHERE bk.userId = u.id AND bk.eventId = ?)
       ORDER BY u.role ASC, u.createdAt DESC
       `,
-      [eventId, eventId, eventId, eventId, eventId, eventId]
+      [eventId, eventId, eventId, eventId, ...participantIds, eventId]
     );
 
     return NextResponse.json(users);

@@ -133,8 +133,24 @@ export async function getDb(): Promise<Pool> {
         eventId VARCHAR(64) NOT NULL,
         createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
         PRIMARY KEY (userId, eventId)
-      )
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `).catch(() => {});
+
+    // Ensure event_participants uses the same charset/collation as users (fixes Illegal mix of collations on MariaDB)
+    try {
+      const [tblCols]: any = await pool.query(
+        `SELECT TABLE_NAME, TABLE_COLLATION FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN ('users', 'event_participants')`,
+        [database]
+      );
+      const usersCollation: string | undefined = tblCols?.find((t: any) => t.TABLE_NAME === 'users')?.TABLE_COLLATION;
+      const epCollation: string | undefined = tblCols?.find((t: any) => t.TABLE_NAME === 'event_participants')?.TABLE_COLLATION;
+      if (usersCollation && epCollation && usersCollation !== epCollation) {
+        const charset = usersCollation.split('_')[0] || 'utf8mb4';
+        await pool.query(
+          `ALTER TABLE event_participants CONVERT TO CHARACTER SET ${charset} COLLATE \`${usersCollation}\``
+        ).catch(() => {});
+      }
+    } catch (_) { }
 
     await pool.query(`
       INSERT IGNORE INTO event_participants (userId, eventId, createdAt)
