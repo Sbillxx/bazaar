@@ -129,8 +129,8 @@ export async function getDb(): Promise<Pool> {
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS event_participants (
-        userId VARCHAR(191) NOT NULL,
-        eventId VARCHAR(191) NOT NULL,
+        userId VARCHAR(64) NOT NULL,
+        eventId VARCHAR(64) NOT NULL,
         createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
         PRIMARY KEY (userId, eventId)
       )

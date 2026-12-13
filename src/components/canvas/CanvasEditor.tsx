@@ -7,12 +7,20 @@ import { useBoothStore, Booth } from '../../store/boothStore';
 import { hexToRgba } from '../ui/ColorPicker';
 
 interface CanvasEditorProps {
-  onBoothSelect: (booth: Booth) => void;
+  onBoothSelect: (booth: Booth, isMulti?: boolean) => void;
+  onClearSelection?: () => void;
+  selectedBoothIds?: string[];
   localBooths: Booth[];
   setLocalBooths: React.Dispatch<React.SetStateAction<Booth[]>>;
 }
 
-export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooths }: CanvasEditorProps) {
+export default function CanvasEditor({
+  onBoothSelect,
+  onClearSelection,
+  selectedBoothIds = [],
+  localBooths,
+  setLocalBooths,
+}: CanvasEditorProps) {
   const {
     layout,
     scale,
@@ -100,11 +108,13 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
     }
   }, [layout?.imageUrl, layout?.updatedAt]);
 
-  // Handle Konva transformer attachment to selected booth node
+  // Handle Konva transformer attachment to selected booth node (only on single selection)
   useEffect(() => {
     if (transformerRef.current) {
       const stage = stageRef.current;
-      if (stage && selectedBoothId) {
+      const isSingleSelection =
+        selectedBoothIds.length <= 1 && Boolean(selectedBoothId);
+      if (stage && isSingleSelection && selectedBoothId) {
         const selectedNode = stage.findOne('#node-' + selectedBoothId);
         if (selectedNode) {
           transformerRef.current.nodes([selectedNode]);
@@ -113,11 +123,11 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
           return;
         }
       }
-      // Detach if no selection
+      // Detach if no selection or multi-selection
       transformerRef.current.nodes([]);
       transformerRef.current.getLayer()?.batchDraw();
     }
-  }, [selectedBoothId, localBooths]);
+  }, [selectedBoothId, selectedBoothIds, localBooths]);
 
   // Stage Mousewheel Zoom
   const handleWheel = (e: any) => {
@@ -335,14 +345,16 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onClick={(e) => {
-          // If clicked empty canvas space, deselect active node
+          // If clicked empty canvas space, deselect active nodes
           if (e.target === stageRef.current) {
             setSelectedBoothId(null);
+            onClearSelection?.();
           }
         }}
         onTap={(e) => {
           if (e.target === stageRef.current) {
             setSelectedBoothId(null);
+            onClearSelection?.();
           }
         }}
       >
@@ -382,10 +394,11 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
         {/* Layer 2: Visual Booth Objects */}
         <Layer>
           {localBooths.map((booth) => {
-            const isSelected = selectedBoothId === booth.id;
+            const isSelected = selectedBoothIds.includes(booth.id) || selectedBoothId === booth.id;
+            const isMultiSelected = selectedBoothIds.length > 1 && selectedBoothIds.includes(booth.id);
             const isTable = booth.assetType === 'table';
             const fill = getBoothColor(booth);
-            const stroke = getBoothStroke(booth);
+            const stroke = isMultiSelected ? '#0284C7' : getBoothStroke(booth);
 
             return (
               <Group
@@ -397,27 +410,23 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                 height={booth.height}
                 rotation={booth.rotation}
                 draggable={true}
-                onMouseDown={(e) => {
-                  e.cancelBubble = true;
-                  setSelectedBoothId(booth.id);
-                  onBoothSelect(booth);
-                }}
                 onDragStart={(e) => {
                   e.cancelBubble = true;
-                  setSelectedBoothId(booth.id);
-                  onBoothSelect(booth);
+                  if (!selectedBoothIds.includes(booth.id)) {
+                    setSelectedBoothId(booth.id);
+                    onBoothSelect(booth, false);
+                  }
                 }}
                 onDragEnd={(e) => handleBoothDragEnd(e, booth.id)}
                 onTransformEnd={(e) => handleBoothTransformEnd(e, booth.id)}
                 onClick={(e) => {
                   e.cancelBubble = true;
-                  setSelectedBoothId(booth.id);
-                  onBoothSelect(booth);
+                  const isMulti = Boolean(e.evt?.ctrlKey || e.evt?.metaKey || e.evt?.shiftKey);
+                  onBoothSelect(booth, isMulti);
                 }}
                 onTap={(e) => {
                   e.cancelBubble = true;
-                  setSelectedBoothId(booth.id);
-                  onBoothSelect(booth);
+                  onBoothSelect(booth, false);
                 }}
               >
                 {/* Booth / Meja Body rectangle */}
@@ -426,7 +435,7 @@ export default function CanvasEditor({ onBoothSelect, localBooths, setLocalBooth
                   height={booth.height}
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isSelected ? 2.5 : 1.5}
+                  strokeWidth={isSelected ? 3 : 1.5}
                   dash={isTable ? [6, 3] : undefined}
                   cornerRadius={isTable ? 8 : 4}
                   perfectDrawEnabled={false}

@@ -21,12 +21,25 @@ function generateTempPassword(): string {
   return res;
 }
 
+async function ensureEventParticipantsTable() {
+  await execute(`
+    CREATE TABLE IF NOT EXISTS event_participants (
+      userId VARCHAR(64) NOT NULL,
+      eventId VARCHAR(64) NOT NULL,
+      createdAt DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (userId, eventId)
+    )
+  `);
+}
+
 export async function GET(req: Request) {
   try {
     const auth = verifyAuth(req);
     if (!auth || auth.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Admin privileges required' }, { status: 403 });
     }
+
+    await ensureEventParticipantsTable();
 
     const { searchParams } = new URL(req.url);
     const scope = searchParams.get('scope');
@@ -197,6 +210,7 @@ export async function POST(req: Request) {
     );
 
     if (userRole !== 'ADMIN') {
+      await ensureEventParticipantsTable();
       await execute(
         `INSERT IGNORE INTO event_participants (userId, eventId, createdAt) VALUES (?, ?, ?)`,
         [id, eventId, now]

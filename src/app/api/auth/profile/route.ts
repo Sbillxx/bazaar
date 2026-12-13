@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { queryOne, execute } from '@/lib/db';
 import { verifyAuth } from '@/lib/auth';
 import { notifyTelegramStandNameChange } from '@/lib/telegram-bot';
+import { notifyWhatsappStandNameChange } from '@/lib/whatsapp-bot';
 
 export async function PUT(req: Request) {
   try {
@@ -94,6 +95,12 @@ export async function PUT(req: Request) {
       const nextDisplay = (standName || updated.name || '').trim();
       await execute('UPDATE booths SET ownerName = ? WHERE ownerId = ?', [nextDisplay, auth.id]);
       notifyTelegramStandNameChange({
+        userId: auth.id,
+        oldStandName: user.standName || user.name,
+        newStandName: nextDisplay,
+        ownerName: updated.name,
+      }).catch(console.error);
+      notifyWhatsappStandNameChange({
         userId: auth.id,
         oldStandName: user.standName || user.name,
         newStandName: nextDisplay,

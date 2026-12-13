@@ -59,6 +59,9 @@ export default function AdminEditorPage() {
 
   const [activeTab, setActiveTab] = useState<'denah' | 'bookings' | 'users' | 'reports' | 'settings'>('denah');
   const [localBooths, setLocalBooths] = useState<Booth[]>([]);
+  const [selectedBoothIds, setSelectedBoothIds] = useState<string[]>([]);
+  const clipboardBoothsRef = useRef<Booth[]>([]);
+  const pasteCountRef = useRef(0);
 
   // Sidebar creation parameters
   const [newAssetType, setNewAssetType] = useState<'tent' | 'table'>('tent');
@@ -373,6 +376,216 @@ export default function AdminEditorPage() {
     if (!activeSelected) return;
     await handleDeleteBoothById(activeSelected);
   };
+
+  const handleSelectBooth = React.useCallback(
+    (booth: Booth, isMulti = false) => {
+      if (isMulti) {
+        const exists = selectedBoothIds.includes(booth.id);
+        const next = exists
+          ? selectedBoothIds.filter((id) => id !== booth.id)
+          : [...selectedBoothIds, booth.id];
+        setSelectedBoothIds(next);
+        setSelectedBoothId(next.length > 0 ? next[next.length - 1] : null);
+      } else {
+        setSelectedBoothIds([booth.id]);
+        setSelectedBoothId(booth.id);
+      }
+    },
+    [selectedBoothIds, setSelectedBoothId]
+  );
+
+  const handleClearSelection = React.useCallback(() => {
+    setSelectedBoothIds([]);
+    setSelectedBoothId(null);
+  }, [setSelectedBoothId]);
+
+  const getNextSequentialName = (rawName: string, usedNames: Set<string>): string => {
+    const trimmed = String(rawName || 'Stand').trim();
+    const match = trimmed.match(/^(.*?)(\d+)$/);
+    if (match) {
+      const prefix = match[1];
+      let num = parseInt(match[2], 10) + 1;
+      while (usedNames.has(`${prefix}${num}`.toLowerCase())) {
+        num += 1;
+      }
+      const nextName = `${prefix}${num}`;
+      usedNames.add(nextName.toLowerCase());
+      return nextName;
+    }
+    let idx = 2;
+    while (usedNames.has(`${trimmed} ${idx}`.toLowerCase())) {
+      idx += 1;
+    }
+    const nextName = `${trimmed} ${idx}`;
+    usedNames.add(nextName.toLowerCase());
+    return nextName;
+  };
+
+  const handleBulkDeleteSelected = React.useCallback(async () => {
+    if (!token) return;
+    const idsToDelete =
+      selectedBoothIds.length > 0
+        ? selectedBoothIds
+        : selectedBoothId
+          ? [selectedBoothId]
+          : [];
+    if (idsToDelete.length === 0) return;
+
+    const msg =
+      idsToDelete.length === 1
+        ? `Hapus "${localBooths.find((b) => b.id === idsToDelete[0])?.name || 'stand'}" terpilih?`
+        : `Hapus ${idsToDelete.length} tenda/aset yang dipilih sekaligus?`;
+    if (!window.confirm(msg)) return;
+
+    setDeletingBooth(true);
+    let deletedCount = 0;
+    for (const id of idsToDelete) {
+      const ok = await adminDeleteBooth(id, token);
+      if (ok) deletedCount++;
+    }
+    setDeletingBooth(false);
+
+    if (deletedCount > 0) {
+      toast.success(`${deletedCount} tenda/aset berhasil dihapus.`);
+      setSelectedBoothIds([]);
+      setSelectedBoothId(null);
+      setLocalBooths((prev) => prev.filter((b) => !idsToDelete.includes(b.id)));
+      fetchBooths();
+    } else {
+      toast.error('Gagal menghapus tenda/aset.');
+    }
+  }, [
+    token,
+    selectedBoothIds,
+    selectedBoothId,
+    localBooths,
+    adminDeleteBooth,
+    setSelectedBoothId,
+    fetchBooths,
+  ]);
+
+  // Keyboard shortcuts for PC Denah Editor (Ctrl+A, Ctrl+C, Ctrl+V, Delete/Backspace, Escape)
+  useEffect(() => {
+    if (activeTab !== 'denah') return;
+
+    const onKeyDown = async (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+
+      const isMod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      // Ctrl + A: Select all booths
+      if (isMod && key === 'a') {
+        if (localBooths.length === 0) return;
+        e.preventDefault();
+        const allIds = localBooths.map((b) => b.id);
+        setSelectedBoothIds(allIds);
+        setSelectedBoothId(allIds[0]);
+        toast.success(`${allIds.length} tenda/aset dipilih (Delete untuk hapus · Ctrl+C untuk salin)`);
+        return;
+      }
+
+      // Ctrl + C: Copy selected booths
+      if (isMod && key === 'c') {
+        const ids =
+          selectedBoothIds.length > 0
+            ? selectedBoothIds
+            : selectedBoothId
+              ? [selectedBoothId]
+              : [];
+        if (ids.length === 0) return;
+        e.preventDefault();
+        const copied = localBooths.filter((b) => ids.includes(b.id));
+        clipboardBoothsRef.current = copied;
+        pasteCountRef.current = 0;
+        toast.success(`${copied.length} stand/aset disalin (tekan Ctrl+V untuk tempel)`);
+        return;
+      }
+
+      // Ctrl + V: Paste copied booths with sequential numbers
+      if (isMod && key === 'v') {
+        if (clipboardBoothsRef.current.length === 0 || !token) return;
+        e.preventDefault();
+        pasteCountRef.current += 1;
+        const offset = 24 * pasteCountRef.current;
+        const usedNames = new Set(localBooths.map((b) => b.name.trim().toLowerCase()));
+
+        const createdList: Booth[] = [];
+        for (const src of clipboardBoothsRef.current) {
+          const nextName = getNextSequentialName(src.name, usedNames);
+          const created = await adminCreateBooth(
+            {
+              name: nextName,
+              category: src.category,
+              color: src.color || '#84cc16',
+              assetType: src.assetType || 'tent',
+              price: src.price,
+              x: Math.round(src.x + offset),
+              y: Math.round(src.y + offset),
+              width: src.width,
+              height: src.height,
+              rotation: src.rotation,
+            },
+            token
+          );
+          if (created) createdList.push(created);
+        }
+
+        if (createdList.length > 0) {
+          setLocalBooths((prev) => {
+            const existingIds = new Set(prev.map((b) => b.id));
+            const uniqueNew = createdList.filter((c) => !existingIds.has(c.id));
+            return [...prev, ...uniqueNew].sort((a, b) =>
+              a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+            );
+          });
+          const newIds = createdList.map((c) => c.id);
+          setSelectedBoothIds(newIds);
+          setSelectedBoothId(newIds[0]);
+          toast.success(
+            `Berhasil ditempel: ${createdList.map((c) => c.name).join(', ')}`
+          );
+        }
+        return;
+      }
+
+      // Delete / Backspace: Bulk delete selected booths
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const ids =
+          selectedBoothIds.length > 0
+            ? selectedBoothIds
+            : selectedBoothId
+              ? [selectedBoothId]
+              : [];
+        if (ids.length === 0) return;
+        e.preventDefault();
+        handleBulkDeleteSelected();
+        return;
+      }
+
+      // Escape: Clear selection
+      if (e.key === 'Escape') {
+        setSelectedBoothIds([]);
+        setSelectedBoothId(null);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTab,
+    localBooths,
+    selectedBoothIds,
+    selectedBoothId,
+    token,
+    adminCreateBooth,
+    setSelectedBoothId,
+    handleBulkDeleteSelected,
+  ]);
 
   const handleSaveBulkLayout = async () => {
     if (!token) return;
@@ -776,7 +989,9 @@ export default function AdminEditorPage() {
                 <div className="fresh-card p-3.5 sm:p-4.5 min-w-0 overflow-hidden">
                   <div className="relative">
                     <CanvasEditor
-                      onBoothSelect={(booth) => setSelectedBoothId(booth.id)}
+                      onBoothSelect={handleSelectBooth}
+                      onClearSelection={handleClearSelection}
+                      selectedBoothIds={selectedBoothIds}
                       localBooths={localBooths}
                       setLocalBooths={setLocalBooths}
                     />
@@ -784,20 +999,34 @@ export default function AdminEditorPage() {
                     <ZoomControls />
                   </div>
                   <div className="mt-3 rounded-[14px] bg-[#E3F1FF] text-[#14548F] px-3.5 py-2.5 text-xs font-semibold">
-                    Tips: klik booth untuk mengaktifkan handle resize &amp; rotasi, seret untuk
-                    memindahkan. Detail juga bisa diubah di kartu Properti Terpilih.
+                    Tips PC: <b>Klik</b> pilih 1 · <b>Ctrl + Klik</b> multi-pilih · <b>Ctrl + A</b>{' '}
+                    pilih semua · <b>Ctrl + C / V</b> duplikat berurutan · <b>Delete</b> hapus
+                    terpilih.
                   </div>
                 </div>
 
                 {/* Daftar Tenda / Booth Dibuat */}
                 <div className="fresh-card p-4.5">
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <h3 className="text-base font-extrabold text-[#0E1F1A]">
                       Daftar Tenda / Booth Dibuat ({localBooths.length})
                     </h3>
-                    <span className="text-xs text-[#66746E]">
-                      Klik item untuk memilih di denah
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedBoothIds.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={deletingBooth}
+                          onClick={handleBulkDeleteSelected}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF1F2] hover:bg-[#FFE4E6] border border-[#FECDD3] text-xs font-bold text-[#BE123C] cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus Terpilih ({selectedBoothIds.length})
+                        </button>
+                      )}
+                      <span className="text-xs text-[#66746E]">
+                        Klik / Ctrl+Klik item untuk memilih
+                      </span>
+                    </div>
                   </div>
 
                   {localBooths.length === 0 ? (
@@ -807,7 +1036,8 @@ export default function AdminEditorPage() {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
                       {localBooths.map((booth) => {
-                        const isSelected = selectedBoothId === booth.id;
+                        const isSelected =
+                          selectedBoothIds.includes(booth.id) || selectedBoothId === booth.id;
                         const statusMap: Record<string, { label: string; cls: string }> = {
                           available: { label: 'Tersedia', cls: 'fresh-pill-lock' },
                           pending: { label: 'Komitmen', cls: 'fresh-pill-pend' },
@@ -822,7 +1052,9 @@ export default function AdminEditorPage() {
                         return (
                           <div
                             key={booth.id}
-                            onClick={() => setSelectedBoothId(booth.id)}
+                            onClick={(e) =>
+                              handleSelectBooth(booth, Boolean(e.ctrlKey || e.metaKey || e.shiftKey))
+                            }
                             className={`rounded-2xl border-[1.5px] p-3 cursor-pointer transition-colors ${
                               isSelected
                                 ? 'border-[#10B981] bg-[#F3FBF7]'

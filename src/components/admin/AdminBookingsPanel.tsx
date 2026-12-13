@@ -102,7 +102,12 @@ export default function AdminBookingsPanel({ token, onChanged }: AdminBookingsPa
         setAvailableBooths(
           (Array.isArray(bList) ? bList : [])
             .filter((b: any) => b.status === 'available' && b.assetType !== 'table')
-            .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)))
+            .sort((a: any, b: any) =>
+              String(a.name).localeCompare(String(b.name), undefined, {
+                numeric: true,
+                sensitivity: 'base',
+              })
+            )
         );
       }
 

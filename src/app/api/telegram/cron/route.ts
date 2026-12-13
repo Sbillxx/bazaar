@@ -3,6 +3,7 @@ import {
   checkAndSendDailyOmsetReminder,
   checkAndSendScheduledTimers,
 } from '@/lib/telegram-bot';
+import { checkAndSendScheduledTimersWA } from '@/lib/whatsapp-bot';
 
 export async function GET(req: Request) {
   try {
@@ -16,6 +17,7 @@ export async function GET(req: Request) {
     }
 
     await checkAndSendDailyOmsetReminder();
+    await checkAndSendScheduledTimersWA();
     await checkAndSendScheduledTimers();
 
     return NextResponse.json({

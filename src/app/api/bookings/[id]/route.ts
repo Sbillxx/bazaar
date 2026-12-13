@@ -3,6 +3,7 @@ import { getDb, queryOne } from '@/lib/db';
 import { verifyAuth } from '@/lib/auth';
 import { notifyBoothUpdate } from '@/lib/socket-server';
 import { notifyTelegramBookingChange } from '@/lib/telegram-bot';
+import { notifyWhatsappBookingChange } from '@/lib/whatsapp-bot';
 
 export async function PUT(
   req: Request,
@@ -137,8 +138,20 @@ export async function PUT(
           ownerName,
           action: resolvedStatus as 'dp' | 'lunas',
         }).catch(console.error);
+        notifyWhatsappBookingChange({
+          standCode,
+          standName,
+          ownerName,
+          action: resolvedStatus as 'dp' | 'lunas',
+        }).catch(console.error);
       } else if (wasReady && !isNowReady) {
         notifyTelegramBookingChange({
+          standCode,
+          standName,
+          ownerName,
+          action: 'cancelled',
+        }).catch(console.error);
+        notifyWhatsappBookingChange({
           standCode,
           standName,
           ownerName,
@@ -224,6 +237,12 @@ export async function DELETE(
     if (['dp', 'lunas', 'confirmed'].includes(booking.status)) {
       const tenant = await queryOne('SELECT name, standName FROM users WHERE id = ?', [booking.userId]);
       notifyTelegramBookingChange({
+        standCode: updatedBooth?.name || booking.boothId,
+        standName: tenant?.standName || tenant?.name || 'Tenant',
+        ownerName: tenant?.name || 'Tenant',
+        action: 'cancelled',
+      }).catch(console.error);
+      notifyWhatsappBookingChange({
         standCode: updatedBooth?.name || booking.boothId,
         standName: tenant?.standName || tenant?.name || 'Tenant',
         ownerName: tenant?.name || 'Tenant',
