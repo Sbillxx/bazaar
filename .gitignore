@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Local WhatsApp auth session
 .wa-auth/
+
+# Local architecture doc
+ARCHITECTURE.md
